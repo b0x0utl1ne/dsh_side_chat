@@ -8,3 +8,5 @@
 - 启动后复用原生 `subagentchat` 标签；关闭标签中断并释放子会话活动。
 - 增加 `/side-chat/start`、`/side-chat/end`、`/side-chat/info` Host 路由。
 - 增加 Host/Client 单元检查，`npm run verify` 11 项通过。
+- 修正启动器打开原生聊天页时 `tab.actions.openResource` 的 `replaceTab: true` 参数。
+- 在 web profile 安装并完成真实子会话创建/运行/停止冒烟测试；视觉未验证。

@@ -2,7 +2,7 @@
 
 DSH Web GUI 的右侧栏临时侧边对话插件，目标行为对齐 Codex `/side`。
 
-当前状态：M1 实现完成，M2 安装验证中。完整设计、验收口径和里程碑见 [PLAN.md](PLAN.md)。
+当前状态：M2 完成，视觉未验证。完整设计、验收口径和里程碑见 [PLAN.md](PLAN.md)。
 
 ## 行为
 
@@ -27,9 +27,21 @@ npm test        # Host 路由与 Client 注册
 npm run verify  # 以上两项
 ```
 
+## 验证
+
+2026-11-18 在 web profile 实测：
+
+- `npm run verify`：11/11 通过。
+- `plugin_manager install_bundle`：`application: applied`，无 warning。
+- 活跃 Client 槽位能看到 `dsh-side-chat` 标签正文、标签标题和标题栏 `side-chat` 按钮。
+- `GET /side-chat/info` 返回 `{"version":"0.1.0","commit":"81999a3","dirty":false}`；无请求头返回 403。
+- 以当前会话为父会话真实创建了子会话 `f524dcdd-3818-4fe0-a1f9-b8e212232484`；子会话完成 1 turn / 1 step，输出 `OK`；`/side-chat/end` 返回 `drained: true`。
+
+未验证：浏览器内真实点击、标签替换后的原生聊天页、关闭标签的真实清理、深色/浅色主题。安装后修正了 `replaceTab` 参数；本地 bundle 为链接安装，刷新页面后加载新 Client 文件。
+
 ## 安装（本地 bundle）
 
-由 `plugin_manager` 安装本目录为 bundle，或在 DSH GUI 的 Plugins 页添加本地插件目录。安装后属于当前 profile，影响该 profile 的所有会话。
+由 `plugin_manager` 安装本目录为 bundle，或在 DSH GUI 的 Plugins 页添加本地插件目录。安装后属于当前 profile，影响该 profile 的所有会话。本地文件修改后刷新页面以加载新的 Client bundle；Host 路由通常随 HMR 生效。
 
 ## 移除与回退
 

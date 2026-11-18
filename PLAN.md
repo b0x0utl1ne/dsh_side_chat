@@ -1,6 +1,6 @@
 # DSH 侧边对话插件计划
 
-状态：M1 完成，M2 安装验证中
+状态：M2 完成（视觉未验证）
 
 项目版本：0.1.0
 
@@ -291,7 +291,7 @@ git 状态或配置，也不要请求扩大权限。可以做只读检查。
 |---|---|---|---|
 | M0 | 计划、版本基线、包骨架 | `docs: 添加侧边对话插件计划` | 完成 |
 | M1 | Host 路由 + Client 启动器 + 原生子会话跳转 | `feat: 实现侧边对话 MVP` | 完成 |
-| M2 | 安装验证、运行时检查、文档收尾 | `docs: 记录侧边对话验证结果` | 待开始 |
+| M2 | 安装验证、运行时检查、文档收尾 | `docs: 记录侧边对话验证结果` | 完成 |
 
 版本策略：
 
@@ -309,3 +309,34 @@ git 状态或配置，也不要请求扩大权限。可以做只读检查。
 - 独立模型/推理档选择。
 - 图片与文件上传专门 UI。
 - 自动提交、自动打 tag、自动 push。
+
+## 11. 验收记录（2026-11-18）
+
+### 已执行
+
+| 检查 | 命令/方式 | 结果 |
+|---|---|---|
+| 语法与单测 | `npm run verify` | 11/11 通过，0 失败 |
+| 安装 | `plugin_manager install_bundle` | `application: applied`，`warnings: []` |
+| 右侧标签正文 | `cordis_inspect_query` → `sidebar.right.pane.tab` | 出现 `dsh-side-chat`，`active: true` |
+| 右侧标签标题 | `sidebar.right.pane.tab.title` | 出现 `dsh-side-chat`，`active: true` |
+| 会话标题栏按钮 | `conversation.session.header.actions` | 出现 `side-chat`，`order: 5`，`active: true` |
+| 版本路由 | `GET /side-chat/info` + 请求头 | `200`，`{"version":"0.1.0","commit":"81999a3","dirty":false}` |
+| 拒绝无请求头 | `GET /side-chat/info` 无请求头 | `403` |
+| 启动输入校验 | `POST /side-chat/start` 空输入/缺失父会话 | `400` / `404` |
+| 方法限制 | `PUT /side-chat/start` | `405` |
+| 创建真实子会话 | `POST /side-chat/start`，父会话为当前 live Session | 返回 child `f524dcdd-3818-4fe0-a1f9-b8e212232484` |
+| 子会话实际运行 | 读 `session_projcache` | 1 turn / 1 step，模型输出 `OK`，未调用工具 |
+| 停止并释放 | `POST /side-chat/end` | `{"ok":true,"drained":true}` |
+
+该次真实子会话创建发生在主会话当前轮次进行中，说明 fork 子代理可在主任务运行时启动。该会话此前没有完成轮次，因此 `inheritedEventCount: 0`；这次测试只证明创建、运行、停止链路，不证明“非空父历史继承”。
+
+### 未验证
+
+- 浏览器中的实际视觉：无法控制当前页面，未截图、未点击真实按钮。
+- 启动器替换标签后的原生 `subagentchat` 页面显示：未在页面上点击验证。
+- 关闭标签触发 `/end`：只有单元测试覆盖，未在浏览器中真实关闭。
+- 深色/浅色主题、窄宽度下的布局。
+- 父会话存在多个已完成轮次时的 seed 内容正确性。
+
+安装后又修正了 `tab.actions.openResource` 的 `replaceTab: true` 参数；本地 bundle 是链接安装，刷新页面后才会加载修正后的 Client 文件。上面的 Client 槽位注册检查来自修正前的已加载 bundle，注册结构本身未变。
