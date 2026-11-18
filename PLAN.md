@@ -1,8 +1,8 @@
 # DSH 侧边对话插件计划
 
-状态：M4 完成，UI 人工验收待执行
+状态：M5 完成，UI 人工验收待执行
 
-项目版本：0.2.0
+项目版本：0.3.0
 
 最后更新：2026-11-18
 
@@ -23,7 +23,7 @@
 2. 点会话标题栏的“侧边对话”按钮，或右侧栏引导页的“侧边对话”卡片。
 3. 在右侧栏输入问题并发送。
 4. 右侧栏切换成该子会话的原生聊天界面，主会话继续运行。
-5. 关闭该侧边对话标签后，子会话的当前活动被停止，历史仍可在子代理目录找回。
+5. 关闭该侧边对话标签后，子会话的当前活动被停止并归档；DSH 不删除持久记录。
 
 ## 2. Codex 参考与 DSH 映射
 
@@ -52,14 +52,14 @@
 | 主线程不收到完成通知 | `startActivation({ delivery: 'caller' })` | 采用 |
 | 原生聊天界面与后续消息 | `@deepseek-ai/dsh-client-ui-subagent` 的 `subagentchat` 资源页 | 复用 |
 | 临时、不进入主会话列表 | 子代理会话默认不出现在普通会话列表 | 近似 |
-| 离开即删除 | DSH 没有 ephemeral fork/删除原语 | 无法等价；关闭标签时停止并释放 Activation，历史保留在子代理目录 |
-| 硬性禁写、禁外部工具 | 需要独立 preset 或工具 guard | 本轮不做；用首条消息中的提示级只读约束降低风险 |
+| 离开即删除 | DSH 没有 ephemeral fork/删除原语 | 无法等价；关闭标签时停止、释放 Activation 并归档，持久记录仍在磁盘 |
+| 硬性禁写、禁外部工具 | 需要独立 preset 或工具 guard | 本轮不做；把只读约束移入隐藏 system prompt，仍是提示级 |
 
 ### 明确的差异
 
-- 本轮允许同时开多个侧边对话；Codex 只允许一个。
-- 侧边子会话仍有正常工具权限，提示级约束不能替代沙箱强制。
-- 关闭标签只停止当前活动并释放常驻 Activation，不删除持久会话记录。
+- 每个父会话只允许一个活动侧边对话，对齐 Codex；启动器发现已有侧聊会自动切回。
+- 侧边子会话仍有正常工具权限，隐藏 system prompt 中的只读约束不能替代沙箱强制。
+- 关闭标签停止当前活动、释放常驻 Activation 并归档；DSH 不删除持久会话记录。
 - 不支持图片与文件上传专门入口、独立 preset、任意 effort 输入。
 
 ## 3. 用户界面
@@ -79,7 +79,7 @@
 - 多行输入框，Enter 发送，Shift+Enter 换行；输入法组合期间不发送。
 - 主按钮“开始对话”；空输入、启动中禁用。
 - 错误条：父会话不活跃、子代理启动失败、原生聊天页不可用。
-- 页脚：关闭即停止；历史留在子代理目录；插件版本和 git 短哈希。
+- 页脚：关闭即停止并归档；插件版本和 git 短哈希。
 
 ### 模型与推理等级
 
@@ -112,7 +112,7 @@ dsh-resource://subagentchat/session/<childId>?parent=<parentId>&mode=continuable
 - 注册 `/side-chat/*` 路由。
 - 校验请求来源并限制请求体大小。
 - 从当前父会话的 live Agent 启动 fork 子代理，支持启动时模型/推理选择。
-- 提供模型 catalog、会话内模型切换；关闭标签时中断子会话并释放常驻 Activation。
+- 提供模型 catalog、会话内模型切换、单活检查和归档；关闭标签时中断、释放并归档。
 - 提供版本信息（package version + git 描述）。
 
 依赖服务：`webServer`、`agents`、`subagents`。
@@ -137,7 +137,7 @@ dsh-resource://subagentchat/session/<childId>?parent=<parentId>&mode=continuable
   └─ 打开启动器 -> 编辑中
        └─ 提交 -> 启动中
             ├─ 成功 -> 打开原生子会话标签 -> 对话中
-            │                            └─ 关闭标签 -> 停止并释放
+            │                            └─ 关闭标签 -> 停止、释放并归档
             └─ 失败 -> 编辑中（显示错误，保留草稿）
 ```
 
@@ -232,7 +232,7 @@ ctx.subagents.startActivation({
 
 ```json
 {
-  "version": "0.2.0",
+  "version": "0.3.0",
   "commit": "abc1234",
   "dirty": false
 }
@@ -260,14 +260,15 @@ ctx.subagents.startActivation({
 
 ### 只读约束
 
-首条消息前追加提示：
+只读约束注册为子 Agent 的隐藏 system prompt，不写入可见用户消息：
 
 ```text
-[侧边对话] 继承历史仅作只读参考；未在本条消息明确要求时，不要修改文件、
-git 状态或配置，也不要请求扩大权限。可以做只读检查。
+You are in a temporary side conversation...
+Treat inherited conversation history only as reference context...
+Do not modify files ... unless the user explicitly requests that mutation.
 ```
 
-这是提示级约束，不是沙箱。计划中的后续工作才做工具级只读。
+这是提示级约束，不是沙箱。`agent/created` 时注册；冷恢复时按 descriptor 重新注册。
 
 ## 7. 验收
 
@@ -277,8 +278,8 @@ git 状态或配置，也不要请求扩大权限。可以做只读检查。
 - `node --test test/*.test.mjs`
 - `npm run acceptance`：Host 路由与鉴权的非破坏性验收，生成 [ACCEPTANCE.md](ACCEPTANCE.md)。
 - `npm run acceptance:live`：额外创建并停止一个真实侧边子会话，写入同一份验收记录。
-- Host 测试覆盖：空输入、父会话缺失、启动参数、关闭调用、版本回退。
-- Client 测试覆盖：注入项、标签类型、引导卡片、标签正文/标题、标题栏按钮、地址构造与解析、关闭处理注册、启动器打开原生标签的 `replaceTab` 参数、打开失败时回收子会话。
+- Host 测试覆盖：空输入、父会话缺失、启动参数、单活检查、归档、隐藏策略、模型选择、版本回退。
+- Client 测试覆盖：注入项、标签类型、引导卡片、标签正文/标题、标题栏按钮、地址构造与解析、关闭处理注册、活动侧聊查询、启动器打开原生标签的 `replaceTab` 参数、打开失败时回收子会话。
 
 ### 运行时
 
@@ -288,14 +289,14 @@ git 状态或配置，也不要请求扩大权限。可以做只读检查。
   - `sidebar.right.pane.tab.title` 下同名注册；
   - `conversation.session.header.actions` 下的 `side-chat`；
   - `Config.listConfigs` 能查到 Host 行。
-- `GET /side-chat/info` 带正确请求头返回版本 JSON。
+- `GET /side-chat/info` 带正确请求头返回版本 JSON；`GET /side-chat/active` 返回活动侧聊。
 - 不带请求头返回 403。
 
 ### 手工（本轮可能未执行）
 
 - 实际发一条消息，观察原生侧边聊天流式回复。
 - 主会话同时运行工具，确认侧边对话不阻塞它。
-- 关闭标签后，子会话停止产生新输出。
+- 关闭标签后，子会话停止产生新输出并归档。
 - 深色/浅色主题下检查标题栏按钮和启动器。
 
 不能执行时必须在交付中写“未验证”，不能用安装成功代替视觉和对话验证。
@@ -317,7 +318,7 @@ git 状态或配置，也不要请求扩大权限。可以做只读检查。
 |---|---|---|
 | 复用原生 `subagentchat` 地址属于跨包约定 | DSH 升级可能改地址或标签接口 | 地址构造/解析集中在一个 helper 并有测试；失败时启动器保留错误信息 |
 | 关闭处理器注册在整个 `subagentchat` kind 上 | 未来若原生包也注册关闭处理器会冲突 | 只处理 `sidechat=1` 标签；升级时优先改用逐标签关闭钩子 |
-| 只读约束只是提示 | 侧边对话可能修改工作区 | 计划 M2 做工具 guard / 只读 preset；本轮在 README 和计划中明确 |
+| 隐藏 system prompt 仍是提示 | 侧边对话可能修改工作区 | 计划后续做工具 guard / 只读 preset；本轮在 README 和计划中明确 |
 | `startActivation` 失败或挂起 | 子会话未创建或请求长时间不返回 | 启动器保留草稿；关闭处理器清理已创建的子会话；路由不设置会误杀子会话的启动超时 |
 | 无浏览器控制 | 无法验证真实视觉效果 | 只报告安装、槽位注册和路由检查；明确视觉未验证 |
 
@@ -337,10 +338,11 @@ git 状态或配置，也不要请求扩大权限。可以做只读检查。
 | M2.1 | 补启动流程的无浏览器测试 | `test: 覆盖侧边对话启动流程` | 完成 |
 | M3 | 可复现验收脚本与动态验收记录 | `test: 增加可复现验收脚本` | 完成 |
 | M4 | 模型与推理等级选择（启动与会话内） | `feat: 增加侧边对话模型选择` | 完成 |
+| M5 | Codex 对齐：单活、关闭归档、隐藏策略、活动恢复 | `feat: 对齐侧边对话生命周期` | 完成 |
 
 版本策略：
 
-- 采用语义化版本；当前 `0.2.0`。
+- 采用语义化版本；当前 `0.3.0`。
 - 只按里程碑手动提交，不自动 commit/tag/push。
 - 插件页脚动态显示 `git describe`，提交后哈希自动变化；版本号由人工决定何时递增。
 - 每次提交前展示 `git status` / `git diff --stat` 摘要。
@@ -349,6 +351,7 @@ git 状态或配置，也不要请求扩大权限。可以做只读检查。
 
 - 真正的 ephemeral 删除。
 - 工具级只读沙箱或独立只读 preset。
+- 真正的 durable Session 删除。
 - 同时只允许一个侧边对话。
 - 多 pane 布局、侧边对话列表、命名、归档管理。
 - 独立 preset、任意 effort 输入。
@@ -361,9 +364,12 @@ git 状态或配置，也不要请求扩大权限。可以做只读检查。
 
 | 检查 | 方式 | 结果 |
 |---|---|---|
-| 无浏览器测试 | `npm run verify` | 23/23 通过，0 失败 |
+| 无浏览器测试 | `npm run verify` | 27/27 通过，0 失败 |
 | 安装 | `plugin_manager install_bundle` | `application: applied`，`warnings: []` |
 | Client 槽位 | `cordis_inspect_query` | 标签正文、标签标题、标题栏 `side-chat`、输入框 `side-chat-model` 均 active |
+| 单活/归档 | `/active`、`/start`、`/end` | 旧测试子会话归档后 `/active` 切换到下一个；`/start` 对活动侧聊返回 409；`/end` 返回 `archived: true` |
+| 隐藏策略接线 | `apply` + `agent/created` 单测 | 注册 `side-chat:policy`，覆盖 descriptor 识别与冷恢复路径 |
+| 隐藏策略 | `installSideChatPolicy` 单测 | 注册 `side-chat:policy`，不写入用户消息 |
 | 版本/鉴权 | `/side-chat/info` | 带请求头 `200`；无请求头 `403` |
 | 输入/方法校验 | `/side-chat/start` | 空输入 `400`；缺失父会话 `404`；PUT `405` |
 | 模型 catalog | `GET /side-chat/models` | 4 个 provider、19 个模型、78 个 efforts |

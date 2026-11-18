@@ -19,6 +19,9 @@ const manual = [
   '输入“只回复 OK”并发送，确认右侧栏切换为原生子会话聊天页。',
   '在启动器选择模型和推理等级后发送，确认子会话使用所选 route。',
   '在侧边会话输入框左侧切换模型和推理等级，确认控件立即显示新选择且下一轮使用它。',
+  '已有活动侧聊时再次点入口，应回到原侧聊，不创建第二个。',
+  '关闭侧聊标签后，旧侧聊应归档；再次点入口应能创建新的侧聊。',
+  '首条用户消息不包含旧的可见 [侧边对话] 前缀。',
   '确认主会话没有出现子会话完成通知，左侧普通会话列表没有新增该子会话。',
   '关闭侧边标签，确认子会话停止当前活动。',
   '切换浅色/深色主题，并缩小窗口检查启动器布局。',
@@ -206,6 +209,24 @@ async function main() {
     record('info without header', response.status === 403 ? 'pass' : 'fail', `HTTP ${response.status}`)
   } catch (error) {
     record('info without header', 'fail', String(error?.message ?? error))
+  }
+
+  try {
+    const parentSessionId = process.env.DSH_SESSION_ID
+    if (parentSessionId === undefined || parentSessionId === '') {
+      record('/side-chat/active', 'pending', 'DSH_SESSION_ID is not set')
+    } else {
+      const response = await http(
+        `/side-chat/active?parentSessionId=${encodeURIComponent(parentSessionId)}`,
+      )
+      record(
+        '/side-chat/active',
+        response.status === 200 && 'childId' in (response.json ?? {}) ? 'pass' : 'fail',
+        `HTTP ${response.status}, child=${response.json?.childId == null ? 'none' : 'set'}`,
+      )
+    }
+  } catch (error) {
+    record('/side-chat/active', 'fail', String(error?.message ?? error))
   }
 
   try {

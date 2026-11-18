@@ -369,3 +369,19 @@ test('ModelPicker renders model groups and reasoning efforts', () => {
   assert.equal(selects[1].props.value, 'high')
   assert.equal(nodesOf(selects[1], 'option').length, 3)
 })
+
+test('loadActive returns an existing child id and null when none is active', async () => {
+  const { loaded } = mount()
+  const originalFetch = globalThis.fetch
+  try {
+    globalThis.fetch = async (url) => {
+      assert.match(String(url), /\/side-chat\/active\?parentSessionId=parent-13/)
+      return { ok: true, json: async () => ({ ok: true, childId: 'child-13' }) }
+    }
+    assert.equal(await loaded.__test.loadActive('parent-13'), 'child-13')
+    globalThis.fetch = async () => ({ ok: true, json: async () => ({ ok: true, childId: null }) })
+    assert.equal(await loaded.__test.loadActive('parent-13'), null)
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})
