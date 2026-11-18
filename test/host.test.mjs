@@ -147,15 +147,16 @@ test('start validates input and parent liveness', async () => {
   )
 })
 
-test('start creates a caller-delivery fork with a reserved child id', async () => {
+test('start creates a blank spawn side chat by default', async () => {
   const { api, calls, parent } = harness()
   const result = await api('/start', { parentSessionId: 'parent-1', prompt: '为什么这里用队列？' })
   assert.equal(result.ok, true)
   assert.equal(result.parentSessionId, 'parent-1')
+  assert.equal(result.contextMode, 'blank')
   assert.equal(typeof result.childId, 'string')
   assert.equal(calls.length, 1)
   const { spec } = calls[0]
-  assert.equal(spec.provider, 'fork')
+  assert.equal(spec.provider, 'spawn')
   assert.equal(spec.delivery, 'caller')
   assert.equal(spec.label, '侧边对话')
   assert.equal(spec.childId, result.childId)
@@ -164,6 +165,26 @@ test('start creates a caller-delivery fork with a reserved child id', async () =
   assert.equal(spec.request.prompt[0].type, 'text')
   assert.equal(spec.request.prompt[0].text, '为什么这里用队列？')
   assert.equal(spec.signal.aborted, false)
+})
+
+test('full context mode uses the fork provider', async () => {
+  const { api, calls } = harness()
+  const result = await api('/start', {
+    parentSessionId: 'parent-1',
+    prompt: 'with context',
+    contextMode: 'full',
+  })
+  assert.equal(result.contextMode, 'full')
+  assert.equal(calls.find((call) => call.kind === 'start').spec.provider, 'fork')
+})
+
+test('start rejects an unknown context mode', async () => {
+  const { api, calls } = harness()
+  await assert.rejects(
+    () => api('/start', { parentSessionId: 'parent-1', prompt: 'x', contextMode: 'other' }),
+    (error) => error.status === 400,
+  )
+  assert.equal(calls.some((call) => call.kind === 'start'), false)
 })
 
 test('end interrupts, drains, and archives the exact child', async () => {

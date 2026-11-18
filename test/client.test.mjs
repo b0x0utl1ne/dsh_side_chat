@@ -144,6 +144,7 @@ test('beginSideChat starts, opens the native tab with replaceTab, and closes the
     const result = await loaded.__test.beginSideChat({
       parentSessionId: 'parent-9',
       prompt: '为什么？',
+      contextMode: 'blank',
       tab: {
         actions: {
           openResource: (address, options) => opened.push({ address, options }),
@@ -157,7 +158,7 @@ test('beginSideChat starts, opens the native tab with replaceTab, and closes the
     assert.deepEqual(calls, [
       {
         url: '/side-chat/start',
-        body: { parentSessionId: 'parent-9', prompt: '为什么？' },
+        body: { parentSessionId: 'parent-9', prompt: '为什么？', contextMode: 'blank' },
       },
     ])
     assert.equal(opened.length, 1)
@@ -306,6 +307,7 @@ test('beginSideChat sends an explicit model selection', async () => {
     await loaded.__test.beginSideChat({
       parentSessionId: 'parent-12',
       prompt: 'hello',
+      contextMode: 'full',
       selection: { provider: 'provider-1', model: 'model-1', reasoningEffort: 'high' },
       tab: {
         actions: { openResource: () => {}, close: () => {} },
@@ -314,6 +316,7 @@ test('beginSideChat sends an explicit model selection', async () => {
     assert.deepEqual(calls[0].body, {
       parentSessionId: 'parent-12',
       prompt: 'hello',
+      contextMode: 'full',
       selection: { provider: 'provider-1', model: 'model-1', reasoningEffort: 'high' },
     })
   } finally {

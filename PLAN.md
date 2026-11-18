@@ -1,8 +1,8 @@
 # DSH 侧边对话插件计划
 
-状态：M5 完成，UI 人工验收待执行
+状态：M6 代码完成，Host 重启与 UI 人工验收待执行
 
-项目版本：0.3.0
+项目版本：0.4.0
 
 最后更新：2026-11-18
 
@@ -11,10 +11,10 @@
 在 DSH Web GUI 右侧栏提供 Codex `/side` 式的临时对话：
 
 - 主会话不被侧边对话的消息、工具结果和完成通知污染。
-- 侧边对话继承打开时主会话最近一次完成轮次之前的上下文。
+- 默认创建空白侧聊，不继承主会话历史；需要时切换到完整继承，复制最近一次完成轮次之前的上下文。
 - 主任务运行中也能打开。
 - 首条消息发出后进入原生会话界面，后续发送、停止、工具视图和图片查看继续复用 DSH 原生能力。
-- 启动器可选 provider/model/推理等级；进入侧边会话后可在输入框工具行切换模型和推理等级。
+- 启动器可选空白/完整继承、provider/model/推理等级；进入侧边会话后可在输入框工具行切换模型和推理等级。
 - 提供可检查的计划、版本、测试和回退路径。
 
 本轮验收的最小用户路径：
@@ -67,7 +67,7 @@
 ### 入口
 
 1. `conversation.session.header.actions`：图标按钮，`aria-label=侧边对话`。
-2. `sidebar.right.tab.guide`：卡片“侧边对话”，说明“继承已完成上下文，不打断主线程”。
+2. `sidebar.right.tab.guide`：卡片“侧边对话”，说明“默认空白省 token，需要时完整继承”。
 3. 启动器标签标题固定为“侧边对话”。
 
 ### 启动器
@@ -75,11 +75,18 @@
 右侧栏标签页，内容：
 
 - 标题与“临时”徽标。
-- 一行说明：继承当前会话最后一次完成轮次。
+- 一行说明：默认创建空白侧聊；完整继承需要手动切换。
 - 多行输入框，Enter 发送，Shift+Enter 换行；输入法组合期间不发送。
 - 主按钮“开始对话”；空输入、启动中禁用。
 - 错误条：父会话不活跃、子代理启动失败、原生聊天页不可用。
 - 页脚：关闭即停止并归档；插件版本和 git 短哈希。
+
+### 上下文模式
+
+- 默认 `blank`：使用 spawn provider，子会话不复制父会话历史；首轮仍包含 system prompt、工具定义和当前问题，不是 0 token。
+- 可选 `full`：使用 fork provider，复制父会话最近完成轮次前缀；长主会话会产生大额输入 token。
+- 启动器显示“空白（省 token）/ 完整继承”；选择完整继承时显示主会话上次请求的 prompt token 估算和警告。
+- `contextMode` 由 Host `/start` 校验；缺失或 `blank` 走 spawn，`full` 走 fork。
 
 ### 模型与推理等级
 
@@ -111,7 +118,7 @@ dsh-resource://subagentchat/session/<childId>?parent=<parentId>&mode=continuable
 
 - 注册 `/side-chat/*` 路由。
 - 校验请求来源并限制请求体大小。
-- 从当前父会话的 live Agent 启动 fork 子代理，支持启动时模型/推理选择。
+- 从当前父会话的 live Agent 启动空白 spawn 或完整 fork 子代理，支持启动时模型/推理选择。
 - 提供模型 catalog、会话内模型切换、单活检查和归档；关闭标签时中断、释放并归档。
 - 提供版本信息（package version + git 描述）。
 
@@ -167,7 +174,7 @@ dsh-resource://subagentchat/session/<childId>?parent=<parentId>&mode=continuable
 
 ```js
 ctx.subagents.startActivation({
-  provider: 'fork',
+  provider, // blank => spawn; full => fork
   label: '侧边对话',
   request: {
     parent,
@@ -232,7 +239,7 @@ ctx.subagents.startActivation({
 
 ```json
 {
-  "version": "0.3.0",
+  "version": "0.4.0",
   "commit": "abc1234",
   "dirty": false
 }
@@ -256,7 +263,7 @@ ctx.subagents.startActivation({
 
 ### 上下文边界
 
-使用 fork 后端默认 seed：父会话最近一次完成轮次及之前的完整前缀。主会话当前未完成轮次不进入子会话。这与 Codex 的 fork 语义接近，但 DSH 的边界由 fork provider 决定，不能声称与 Codex 字节级一致。
+`full` 模式使用 fork 后端默认 seed：父会话最近一次完成轮次及之前的完整前缀；主会话当前未完成轮次不进入子会话。`blank` 模式使用 spawn，不复制历史。默认 blank 是为了避免长主会话首轮复制几十万 token；完整继承仍保留给确实需要上下文的场景。
 
 ### 只读约束
 
@@ -278,8 +285,8 @@ Do not modify files ... unless the user explicitly requests that mutation.
 - `node --test test/*.test.mjs`
 - `npm run acceptance`：Host 路由与鉴权的非破坏性验收，生成 [ACCEPTANCE.md](ACCEPTANCE.md)。
 - `npm run acceptance:live`：额外创建并停止一个真实侧边子会话，写入同一份验收记录。
-- Host 测试覆盖：空输入、父会话缺失、启动参数、单活检查、归档、隐藏策略、模型选择、版本回退。
-- Client 测试覆盖：注入项、标签类型、引导卡片、标签正文/标题、标题栏按钮、地址构造与解析、关闭处理注册、活动侧聊查询、启动器打开原生标签的 `replaceTab` 参数、打开失败时回收子会话。
+- Host 测试覆盖：空输入、父会话缺失、blank/full provider 选择、单活检查、归档、隐藏策略、模型选择、版本回退。
+- Client 测试覆盖：注入项、标签类型、引导卡片、标签正文/标题、标题栏按钮、地址构造与解析、关闭处理注册、活动侧聊查询、上下文模式 payload、启动器打开原生标签的 `replaceTab` 参数、打开失败时回收子会话。
 
 ### 运行时
 
@@ -289,7 +296,7 @@ Do not modify files ... unless the user explicitly requests that mutation.
   - `sidebar.right.pane.tab.title` 下同名注册；
   - `conversation.session.header.actions` 下的 `side-chat`；
   - `Config.listConfigs` 能查到 Host 行。
-- `GET /side-chat/info` 带正确请求头返回版本 JSON；`GET /side-chat/active` 返回活动侧聊。
+- `GET /side-chat/info` 带正确请求头返回版本 JSON 和 `defaultContextMode: blank`；`GET /side-chat/active` 返回活动侧聊。
 - 不带请求头返回 403。
 
 ### 手工（本轮可能未执行）
@@ -339,10 +346,11 @@ Do not modify files ... unless the user explicitly requests that mutation.
 | M3 | 可复现验收脚本与动态验收记录 | `test: 增加可复现验收脚本` | 完成 |
 | M4 | 模型与推理等级选择（启动与会话内） | `feat: 增加侧边对话模型选择` | 完成 |
 | M5 | Codex 对齐：单活、关闭归档、隐藏策略、活动恢复 | `feat: 对齐侧边对话生命周期` | 完成 |
+| M6 | 默认空白上下文，完整继承可选 | `feat: 默认空白侧聊` | 完成 |
 
 版本策略：
 
-- 采用语义化版本；当前 `0.3.0`。
+- 采用语义化版本；当前 `0.4.0`。
 - 只按里程碑手动提交，不自动 commit/tag/push。
 - 插件页脚动态显示 `git describe`，提交后哈希自动变化；版本号由人工决定何时递增。
 - 每次提交前展示 `git status` / `git diff --stat` 摘要。
@@ -360,23 +368,24 @@ Do not modify files ... unless the user explicitly requests that mutation.
 
 ## 11. 验收记录（2026-11-18）
 
-可复现记录见 [ACCEPTANCE.md](ACCEPTANCE.md)，由 `npm run acceptance` / `--live` 生成。关键证据：
+可复现记录见 [ACCEPTANCE.md](ACCEPTANCE.md)，由 `npm run acceptance` / `--live` 生成。当前报告仍是 0.3.0；0.4.0 需 Host 重启后重新生成。关键历史证据：
 
 | 检查 | 方式 | 结果 |
 |---|---|---|
-| 无浏览器测试 | `npm run verify` | 27/27 通过，0 失败 |
+| 无浏览器测试 | `npm run verify` | 29/29 通过，0 失败 |
 | 安装 | `plugin_manager install_bundle` | `application: applied`，`warnings: []` |
 | Client 槽位 | `cordis_inspect_query` | 标签正文、标签标题、标题栏 `side-chat`、输入框 `side-chat-model` 均 active |
 | 单活/归档 | `/active`、`/start`、`/end` | 旧测试子会话归档后 `/active` 切换到下一个；`/start` 对活动侧聊返回 409；`/end` 返回 `archived: true` |
 | 隐藏策略接线 | `apply` + `agent/created` 单测 | 注册 `side-chat:policy`，覆盖 descriptor 识别与冷恢复路径 |
 | 隐藏策略 | `installSideChatPolicy` 单测 | 注册 `side-chat:policy`，不写入用户消息 |
-| 版本/鉴权 | `/side-chat/info` | 带请求头 `200`；无请求头 `403` |
+| 版本/鉴权 | `/side-chat/info` | 带请求头 `200`，含 `defaultContextMode: blank`；无请求头 `403` |
 | 输入/方法校验 | `/side-chat/start` | 空输入 `400`；缺失父会话 `404`；PUT `405` |
 | 模型 catalog | `GET /side-chat/models` | 4 个 provider、19 个模型、78 个 efforts |
 | 启动时模型/推理 | `/start` 带 selection，child `765a0c3e-...` | 首条 request header `reasoningEffort=low`；子会话回复 `OK` |
 | 会话内切换 | `/select-model` 到 glm-5.3/high | `200`，`resumed=true`，子会话日志写入 `model/selection` |
 | 真实侧聊启动 | 父会话为当前 live Session | child `186c9ff7-e321-4bc2-afcb-59821a88f897` |
-| 上下文继承 | 读 child projection | `seeded=true`，`inheritedEventCount=940`，共 3 个 turn |
+| 上下文模式 | Host 单测 | 默认 `spawn/blank`；`contextMode=full` 走 `fork` |
+| 完整继承（历史） | 读 child projection | `seeded=true`，`inheritedEventCount=940`，共 3 个 turn |
 | 侧聊实际运行 | 同一个 child | 侧聊轮次回复 `OK`，未调用工具 |
 | 停止与释放 | `POST /side-chat/end` | `{"ok":true,"drained":true}` |
 

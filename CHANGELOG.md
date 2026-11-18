@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.0 - 2026-11-18
+
+- 侧边对话默认改为空白上下文：使用 spawn provider，不复制主会话历史。
+- 启动器增加“空白 / 完整继承”选择；完整继承仍使用 fork，并显示预计复制 tokens 与高费用警告。
+- `/side-chat/start` 新增 `contextMode: blank|full`，缺失时默认 blank；`/info` 暴露 `defaultContextMode`。
+- 空白模式仍携带 system prompt、工具定义和当前问题，不是 0 token。
+- 单元检查增至 29 项。
+
 ## 0.3.0 - 2026-11-18
 
 - 对齐 Codex 侧聊生命周期：每个父会话只允许一个活动侧聊。

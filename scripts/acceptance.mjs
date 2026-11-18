@@ -19,6 +19,7 @@ const manual = [
   '输入“只回复 OK”并发送，确认右侧栏切换为原生子会话聊天页。',
   '在启动器选择模型和推理等级后发送，确认子会话使用所选 route。',
   '在侧边会话输入框左侧切换模型和推理等级，确认控件立即显示新选择且下一轮使用它。',
+  '启动器默认选中“空白（省 token）”；切到“完整继承”应显示预计 tokens 和高费用警告。',
   '已有活动侧聊时再次点入口，应回到原侧聊，不创建第二个。',
   '关闭侧聊标签后，旧侧聊应归档；再次点入口应能创建新的侧聊。',
   '首条用户消息不包含旧的可见 [侧边对话] 前缀。',
@@ -191,6 +192,7 @@ async function main() {
     const ok =
       info.status === 200 &&
       info.json?.version === version &&
+      info.json?.defaultContextMode === 'blank' &&
       (commit === null || infoCommit === commit) &&
       info.json?.dirty === dirty
     record(
