@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" role="img" aria-label="Side chat">
+  <defs>
+    <linearGradient id="bg" x1="8" y1="6" x2="56" y2="60" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#4f7cff"/>
+      <stop offset="1" stop-color="#1a2a56"/>
+    </linearGradient>
+    <linearGradient id="bubble" x1="18" y1="18" x2="48" y2="48" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#dbe6ff"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="16" fill="url(#bg)"/>
+  <path d="M18 17h28a7 7 0 0 1 7 7v13a7 7 0 0 1-7 7H34l-11 8v-8h-5a7 7 0 0 1-7-7V24a7 7 0 0 1 7-7Z" fill="url(#bubble)" opacity="0.96"/>
+  <circle cx="24" cy="30" r="2.4" fill="#3258b7"/>
+  <circle cx="32" cy="30" r="2.4" fill="#3258b7"/>
+  <circle cx="40" cy="30" r="2.4" fill="#3258b7"/>
+  <path d="M22 40h20" stroke="#8da8e8" stroke-width="2.4" stroke-linecap="round" opacity="0.8"/>
+</svg>

@@ -1,0 +1,5 @@
+# Bundle patch layer: the row loads the package's Host half; `dsh.client` in
+# package.json makes the Web app load lib/client.js as the browser half.
+- insert:
+    - id: dsh-side-chat
+      name: dsh-side-chat

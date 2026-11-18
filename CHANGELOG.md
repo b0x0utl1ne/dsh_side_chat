@@ -3,4 +3,8 @@
 ## 0.1.0 - 2026-11-18
 
 - 初始计划与版本基线。
-- 目标：在 DSH Web GUI 右侧栏提供继承已完成上下文的临时侧边对话。
+- 实现右侧栏侧边对话启动器、会话标题栏入口和引导页卡片。
+- 首条消息通过 fork 子代理继承父会话已完成轮次；使用 caller delivery 避免污染主线程。
+- 启动后复用原生 `subagentchat` 标签；关闭标签中断并释放子会话活动。
+- 增加 `/side-chat/start`、`/side-chat/end`、`/side-chat/info` Host 路由。
+- 增加 Host/Client 单元检查，`npm run verify` 11 项通过。

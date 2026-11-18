@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Side chat",
+    "description": "Open a temporary side conversation beside the current session, inheriting completed context without interrupting the main task."
+  }
+}
