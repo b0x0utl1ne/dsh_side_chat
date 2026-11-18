@@ -35,7 +35,7 @@ npm run verify  # 以上两项
 - `plugin_manager install_bundle`：`application: applied`，无 warning。
 - 活跃 Client 槽位能看到 `dsh-side-chat` 标签正文、标签标题和标题栏 `side-chat` 按钮。
 - `/side-chat/info` 带请求头返回 `200`，无请求头返回 `403`。
-- 以当前 live 会话为父会话真实创建了子会话 `572198b9-1570-4ae1-a235-ecc2c7f917c0`；该子会话 `seeded=true`，继承 940 个事件、共 3 个 turn，侧聊轮次回复 `OK`；`/side-chat/end` 返回 `drained: true`。
+- 以当前 live 会话为父会话真实创建了子会话 `186c9ff7-e321-4bc2-afcb-59821a88f897`；该子会话 `seeded=true`，继承 940 个事件、共 3 个 turn，侧聊轮次回复 `OK`；`/side-chat/end` 返回 `drained: true`。
 
 完整自动验收可运行：
 

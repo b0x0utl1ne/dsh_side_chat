@@ -336,7 +336,7 @@ git 状态或配置，也不要请求扩大权限。可以做只读检查。
 | Client 槽位 | `cordis_inspect_query` | 标签正文、标签标题、标题栏 `side-chat` 均 active |
 | 版本/鉴权 | `/side-chat/info` | 带请求头 `200`；无请求头 `403` |
 | 输入/方法校验 | `/side-chat/start` | 空输入 `400`；缺失父会话 `404`；PUT `405` |
-| 真实侧聊启动 | 父会话为当前 live Session | child `572198b9-1570-4ae1-a235-ecc2c7f917c0` |
+| 真实侧聊启动 | 父会话为当前 live Session | child `186c9ff7-e321-4bc2-afcb-59821a88f897` |
 | 上下文继承 | 读 child projection | `seeded=true`，`inheritedEventCount=940`，共 3 个 turn |
 | 侧聊实际运行 | 同一个 child | 侧聊轮次回复 `OK`，未调用工具 |
 | 停止与释放 | `POST /side-chat/end` | `{"ok":true,"drained":true}` |
