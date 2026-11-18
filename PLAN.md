@@ -1,0 +1,307 @@
+# DSH 侧边对话插件计划
+
+状态：M0 完成，M1 待开始  
+项目版本：0.1.0  
+最后更新：2026-11-18
+
+## 1. 目标
+
+在 DSH Web GUI 右侧栏提供 Codex `/side` 式的临时对话：
+
+- 主会话不被侧边对话的消息、工具结果和完成通知污染。
+- 侧边对话继承打开时主会话最近一次完成轮次之前的上下文。
+- 主任务运行中也能打开。
+- 首条消息发出后进入原生会话界面，后续发送、停止、工具视图和图片查看继续复用 DSH 原生能力。
+- 提供可检查的计划、版本、测试和回退路径。
+
+本轮验收的最小用户路径：
+
+1. 打开任一已有会话。
+2. 点会话标题栏的“侧边对话”按钮，或右侧栏引导页的“侧边对话”卡片。
+3. 在右侧栏输入问题并发送。
+4. 右侧栏切换成该子会话的原生聊天界面，主会话继续运行。
+5. 关闭该侧边对话标签后，子会话的当前活动被停止，历史仍可在子代理目录找回。
+
+## 2. Codex 参考与 DSH 映射
+
+### Codex 官方行为
+
+来源：
+
+- Codex TUI 官方 tooltip：`/side` 是“temporary fork without polluting the main thread”
+  <https://cdn.jsdelivr.net/gh/openai/codex@rust-v0.146.0/codex-rs/tui/tooltips.txt>
+- Codex PR #18190 的实现
+  <https://github.com/openai/codex/pull/18190>
+
+官方实现中可确认的事实：
+
+- `/side` 使用 ephemeral fork。
+- 同一时间只允许一个侧边对话。
+- 继承 fork 时的会话历史；隐藏的 developer instructions 要求把继承历史当作只读参考。
+- 侧边对话中默认禁用 MCP、应用连接器和动态外部工具，未明确要求时禁止修改工作区。
+- 离开侧边对话时丢弃该临时线程，不写入主线程列表。
+
+### DSH 可用的原语
+
+| 需求 | DSH 原语 | 结论 |
+|---|---|---|
+| 继承已完成上下文 | `dsh-subagent-fork-in-process` 的 seed 是父会话最近完成轮次前缀 | 采用 |
+| 主线程不收到完成通知 | `startActivation({ delivery: 'caller' })` | 采用 |
+| 原生聊天界面与后续消息 | `@deepseek-ai/dsh-client-ui-subagent` 的 `subagentchat` 资源页 | 复用 |
+| 临时、不进入主会话列表 | 子代理会话默认不出现在普通会话列表 | 近似 |
+| 离开即删除 | DSH 没有 ephemeral fork/删除原语 | 无法等价；关闭标签时停止并释放 Activation，历史保留在子代理目录 |
+| 硬性禁写、禁外部工具 | 需要独立 preset 或工具 guard | 本轮不做；用首条消息中的提示级只读约束降低风险 |
+
+### 明确的差异
+
+- 本轮允许同时开多个侧边对话；Codex 只允许一个。
+- 侧边子会话仍有正常工具权限，提示级约束不能替代沙箱强制。
+- 关闭标签只停止当前活动并释放常驻 Activation，不删除持久会话记录。
+- 不支持图片、文件上传、独立模型选择。它们仍可由原生输入框提供，但本插件不做专门入口。
+
+## 3. 用户界面
+
+### 入口
+
+1. `conversation.session.header.actions`：图标按钮，`aria-label=侧边对话`。
+2. `sidebar.right.tab.guide`：卡片“侧边对话”，说明“继承已完成上下文，不打断主线程”。
+3. 启动器标签标题固定为“侧边对话”。
+
+### 启动器
+
+右侧栏标签页，内容：
+
+- 标题与“临时”徽标。
+- 一行说明：继承当前会话最后一次完成轮次。
+- 多行输入框，Enter 发送，Shift+Enter 换行；输入法组合期间不发送。
+- 主按钮“开始对话”；空输入、启动中禁用。
+- 错误条：父会话不活跃、子代理启动失败、原生聊天页不可用。
+- 页脚：关闭即停止；历史留在子代理目录；插件版本和 git 短哈希。
+
+### 启动后的标签
+
+用原生 `subagentchat` 资源地址替换启动器标签，避免多开一个临时页：
+
+```text
+dsh-resource://subagentchat/session/<childId>?parent=<parentId>&mode=continuable&sidechat=1
+```
+
+`sidechat=1` 只用于让本插件识别“这是侧边对话”，原生解析器会忽略未知查询参数。
+
+## 4. 架构
+
+### Host 插件
+
+文件：`lib/index.js`
+
+职责：
+
+- 注册 `/side-chat/*` 路由。
+- 校验请求来源并限制请求体大小。
+- 从当前父会话的 live Agent 启动 fork 子代理。
+- 关闭标签时中断子会话并释放常驻 Activation。
+- 提供版本信息（package version + git 描述）。
+
+依赖服务：`webServer`、`agents`、`subagents`。
+
+### Client 插件
+
+文件：`lib/client.js`
+
+职责：
+
+- 注册启动器标签类型、标签正文、标签标题。
+- 注册会话标题栏按钮。
+- 注册右侧栏引导卡片。
+- 启动成功后构造原生 subagentchat 地址，并替换当前启动器标签。
+- 监听 `subagentchat` 标签关闭；只处理带 `sidechat=1` 的地址。
+- 展示版本信息。
+
+### 状态转换
+
+```text
+空闲
+  └─ 打开启动器 -> 编辑中
+       └─ 提交 -> 启动中
+            ├─ 成功 -> 打开原生子会话标签 -> 对话中
+            │                            └─ 关闭标签 -> 停止并释放
+            └─ 失败 -> 编辑中（显示错误，保留草稿）
+```
+
+## 5. Host API
+
+所有请求要求：
+
+- 来源 socket 为回环地址。
+- 请求头 `x-dsh-side-chat: 1`。
+
+### `POST /side-chat/start`
+
+请求：
+
+```json
+{
+  "parentSessionId": "<session-id>",
+  "prompt": "用户问题"
+}
+```
+
+行为：
+
+1. 校验 `prompt` 非空、不超过 32000 字符。
+2. 通过 `ctx.agents.get(parentSessionId)` 取得 live 父 Agent。
+3. 调用：
+
+```js
+ctx.subagents.startActivation({
+  provider: 'fork',
+  label: '侧边对话',
+  request: {
+    parent,
+    prompt: [{ type: 'text', text: policy + prompt }],
+  },
+  signal: AbortSignal.timeout(60000),
+  delivery: 'caller',
+})
+```
+
+4. 返回 `{ ok: true, childId, parentSessionId }`。
+
+失败状态：
+
+- `400` 输入不合法。
+- `404` 父会话不在当前 Host 活跃。
+- `409` 子代理启动被拒绝。
+- `500` 其他启动失败。
+
+### `POST /side-chat/end`
+
+请求：
+
+```json
+{
+  "parentSessionId": "<session-id>",
+  "childSessionId": "<session-id>"
+}
+```
+
+行为：
+
+1. `ctx.subagents.interrupt(childSessionId, { kind: 'user', parentSessionId })`。
+2. 父 Agent 仍活跃时调用 `ctx.subagents.drainChildren(parent, [childSessionId])`。
+3. 返回 `{ ok: true }`。
+
+结束是尽力而为：子会话已经结束时也返回成功。
+
+### `GET /side-chat/info`
+
+返回：
+
+```json
+{
+  "version": "0.1.0",
+  "commit": "abc1234",
+  "dirty": false
+}
+```
+
+`commit` 来自 `git describe --tags --always --dirty --abbrev=7`；没有 git 元数据时返回 `null`。
+
+## 6. 关键决策
+
+### 为什么用子代理 fork，而不是普通 fork
+
+普通 fork 会出现在主会话列表，违背“不污染主线程”。子代理会话默认不出现在普通列表，并且 DSH 已提供成熟的 native 侧边聊天页。
+
+### 为什么首条消息才创建子会话
+
+`startActivation` 需要一个初始用户消息。先输入再创建可以：
+
+- 避免空白子会话占用容量。
+- 让用户的问题直接成为子会话的第一条消息。
+- 失败时保留启动器草稿。
+
+### 上下文边界
+
+使用 fork 后端默认 seed：父会话最近一次完成轮次及之前的完整前缀。主会话当前未完成轮次不进入子会话。这与 Codex 的 fork 语义接近，但 DSH 的边界由 fork provider 决定，不能声称与 Codex 字节级一致。
+
+### 只读约束
+
+首条消息前追加提示：
+
+```text
+[侧边对话] 继承历史仅作只读参考；未在本条消息明确要求时，不要修改文件、
+git 状态或配置，也不要请求扩大权限。可以做只读检查。
+```
+
+这是提示级约束，不是沙箱。计划中的后续工作才做工具级只读。
+
+## 7. 验收
+
+### 自动化
+
+- `node --check lib/index.js lib/client.js`
+- `node --test test/*.test.mjs`
+- Host 测试覆盖：空输入、父会话缺失、启动参数、关闭调用、版本回退。
+- Client 测试覆盖：注入项、标签类型、引导卡片、标签正文/标题、标题栏按钮、地址构造与解析、关闭处理注册。
+
+### 运行时
+
+- `plugin_manager install_bundle` 返回 `application: applied`。
+- `cordis_inspect_query` 能看到：
+  - `sidebar.right.pane.tab` 下 `dsh-side-chat` 的注册；
+  - `sidebar.right.pane.tab.title` 下同名注册；
+  - `conversation.session.header.actions` 下的 `side-chat`；
+  - `Config.listConfigs` 能查到 Host 行。
+- `GET /side-chat/info` 带正确请求头返回版本 JSON。
+- 不带请求头返回 403。
+
+### 手工（本轮可能未执行）
+
+- 实际发一条消息，观察原生侧边聊天流式回复。
+- 主会话同时运行工具，确认侧边对话不阻塞它。
+- 关闭标签后，子会话停止产生新输出。
+- 深色/浅色主题下检查标题栏按钮和启动器。
+
+不能执行时必须在交付中写“未验证”，不能用安装成功代替视觉和对话验证。
+
+## 8. 风险与回退
+
+| 风险 | 影响 | 缓解 |
+|---|---|---|
+| 复用原生 `subagentchat` 地址属于跨包约定 | DSH 升级可能改地址或标签接口 | 地址构造/解析集中在一个 helper 并有测试；失败时启动器保留错误信息 |
+| 关闭处理器注册在整个 `subagentchat` kind 上 | 未来若原生包也注册关闭处理器会冲突 | 只处理 `sidechat=1` 标签；升级时优先改用逐标签关闭钩子 |
+| 只读约束只是提示 | 侧边对话可能修改工作区 | 计划 M2 做工具 guard / 只读 preset；本轮在 README 和计划中明确 |
+| `startActivation` 失败或超时 | 子会话未创建或残留 | 启动器保留草稿；关闭处理器清理已创建的子会话 |
+| 无浏览器控制 | 无法验证真实视觉效果 | 只报告安装、槽位注册和路由检查；明确视觉未验证 |
+
+回退：
+
+- 在 Settings → Plugins 停用或移除 `dsh-side-chat`。
+- 移除不会删除已产生的子会话历史。
+- 本插件不修改用户仓库文件，除自身安装依赖和 profile 配置外无副作用。
+
+## 9. 里程碑与 git
+
+| 里程碑 | 内容 | 提交信息 | 状态 |
+|---|---|---|---|
+| M0 | 计划、版本基线、包骨架 | `docs: 添加侧边对话插件计划` | 完成 |
+| M1 | Host 路由 + Client 启动器 + 原生子会话跳转 | `feat: 实现侧边对话 MVP` | 待开始 |
+| M2 | 安装验证、运行时检查、文档收尾 | `docs: 记录侧边对话验证结果` | 待开始 |
+
+版本策略：
+
+- 采用语义化版本；当前 `0.1.0`。
+- 只按里程碑手动提交，不自动 commit/tag/push。
+- 插件页脚动态显示 `git describe`，提交后哈希自动变化；版本号由人工决定何时递增。
+- 每次提交前展示 `git status` / `git diff --stat` 摘要。
+
+## 10. 本轮不做
+
+- 真正的 ephemeral 删除。
+- 工具级只读沙箱或独立只读 preset。
+- 同时只允许一个侧边对话。
+- 多 pane 布局、侧边对话列表、命名、归档管理。
+- 独立模型/推理档选择。
+- 图片与文件上传专门 UI。
+- 自动提交、自动打 tag、自动 push。
