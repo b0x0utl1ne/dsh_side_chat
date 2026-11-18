@@ -31,13 +31,21 @@ npm run verify  # 以上两项
 
 2026-11-18 在 web profile 实测：
 
-- `npm run verify`：11/11 通过。
+- `npm run verify`：14/14 通过。
 - `plugin_manager install_bundle`：`application: applied`，无 warning。
 - 活跃 Client 槽位能看到 `dsh-side-chat` 标签正文、标签标题和标题栏 `side-chat` 按钮。
 - `GET /side-chat/info` 返回 `{"version":"0.1.0","commit":"81999a3","dirty":false}`；无请求头返回 403。
 - 以当前会话为父会话真实创建了子会话 `f524dcdd-3818-4fe0-a1f9-b8e212232484`；子会话完成 1 turn / 1 step，输出 `OK`；`/side-chat/end` 返回 `drained: true`。
 
 未验证：浏览器内真实点击、标签替换后的原生聊天页、关闭标签的真实清理、深色/浅色主题。安装后修正了 `replaceTab` 参数；本地 bundle 为链接安装，刷新页面后加载新 Client 文件。
+
+### 怎么测试而不关当前页面
+
+1. 自动化测试不经过浏览器：`npm run verify`。
+2. Host 路由用 shell 请求当前 Host：`/side-chat/info`、输入校验、真实子会话创建/停止。
+3. UI 验收开**第二个标签页**访问同一 URL，在另一个会话里点击“侧边对话”；当前标签页保持打开。
+4. 需要完全隔离时，另起测试 profile 和独立端口；本轮没有启动第二个 Host。
+5. 没有浏览器控制时，真实点击与主题检查只能人工执行或标注未验证。
 
 ## 安装（本地 bundle）
 

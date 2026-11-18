@@ -128,3 +128,105 @@ test('close handler ignores native subagent chat tabs', async () => {
     globalThis.fetch = originalFetch
   }
 })
+
+test('beginSideChat starts, opens the native tab with replaceTab, and closes the launcher', async () => {
+  const { loaded } = mount()
+  const calls = []
+  const originalFetch = globalThis.fetch
+  globalThis.fetch = async (url, init) => {
+    calls.push({ url, body: JSON.parse(init.body) })
+    return { ok: true, text: async () => JSON.stringify({ ok: true, childId: 'child-9' }) }
+  }
+  const opened = []
+  let closed = 0
+  try {
+    const result = await loaded.__test.beginSideChat({
+      parentSessionId: 'parent-9',
+      prompt: '为什么？',
+      tab: {
+        actions: {
+          openResource: (address, options) => opened.push({ address, options }),
+          close: () => {
+            closed += 1
+          },
+        },
+      },
+    })
+    assert.equal(result.childId, 'child-9')
+    assert.deepEqual(calls, [
+      {
+        url: '/side-chat/start',
+        body: { parentSessionId: 'parent-9', prompt: '为什么？' },
+      },
+    ])
+    assert.equal(opened.length, 1)
+    assert.deepEqual(opened[0].options, { replaceTab: true })
+    assert.deepEqual(loaded.__test.parseSideChatAddress(opened[0].address), {
+      parentSessionId: 'parent-9',
+      childSessionId: 'child-9',
+      mode: 'continuable',
+    })
+    assert.equal(closed, 1)
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})
+
+test('beginSideChat ends a created child when the native tab cannot open', async () => {
+  const { loaded } = mount()
+  const calls = []
+  const originalFetch = globalThis.fetch
+  globalThis.fetch = async (url, init) => {
+    calls.push({ url, body: JSON.parse(init.body) })
+    return { ok: true, text: async () => JSON.stringify({ ok: true, childId: 'child-10' }) }
+  }
+  try {
+    await assert.rejects(
+      () =>
+        loaded.__test.beginSideChat({
+          parentSessionId: 'parent-10',
+          prompt: 'test',
+          tab: {
+            actions: {
+              openResource: () => {
+                throw new Error('no native tab')
+              },
+              close: () => {},
+            },
+          },
+        }),
+      (error) => error.childId === 'child-10' && /no native tab/.test(error.message),
+    )
+    assert.deepEqual(calls.map((call) => call.url), ['/side-chat/start', '/side-chat/end'])
+    assert.deepEqual(calls[1].body, {
+      parentSessionId: 'parent-10',
+      childSessionId: 'child-10',
+    })
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})
+
+test('beginSideChat does not create a child without tab information', async () => {
+  const { loaded } = mount()
+  const originalFetch = globalThis.fetch
+  let fetched = false
+  globalThis.fetch = async () => {
+    fetched = true
+    throw new Error('should not fetch')
+  }
+  try {
+    await assert.rejects(
+      () =>
+        loaded.__test.beginSideChat({
+          parentSessionId: 'parent-11',
+          prompt: 'test',
+          tab: undefined,
+        }),
+      /侧边栏标签信息不可用/,
+    )
+    assert.equal(fetched, false)
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})
