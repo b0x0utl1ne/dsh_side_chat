@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import test from 'node:test'
 
 import {
@@ -10,16 +11,63 @@ import {
 function harness() {
   const calls = []
   const parent = { session: { id: 'parent-1' } }
+  const child = {
+    session: {
+      header: { parentSession: 'parent-1', origin: 'subagent' },
+    },
+    model: {
+      select(selection) {
+        calls.push({ kind: 'select', selection })
+      },
+    },
+  }
+  const created = []
   const agents = {
     get(id) {
-      return id === 'parent-1' ? parent : undefined
+      if (id === 'parent-1') return parent
+      if (id === 'child-1') return child
+      return undefined
+    },
+    async resume({ resumeSessionId, parentAgent, agentOptions }) {
+      if (resumeSessionId !== 'cold-child') throw new Error('unexpected resume')
+      calls.push({ kind: 'resume', resumeSessionId, parentAgent, agentOptions })
+      return {
+        agent: {
+          session: {
+            header: { parentSession: 'parent-1', origin: 'subagent' },
+          },
+          model: {
+            select(selection) {
+              calls.push({ kind: 'select', selection })
+            },
+          },
+        },
+        async dispose() {
+          calls.push({ kind: 'dispose' })
+        },
+      }
     },
   }
   const subagents = {
     async startActivation(spec) {
       calls.push({ kind: 'start', spec })
+      const childId = spec.childId ?? 'child-1'
+      if (spec.childId !== undefined) {
+        for (const listener of created) {
+          listener({
+            agent: {
+              id: spec.childId,
+              model: {
+                select(selection) {
+                  calls.push({ kind: 'early-select', selection })
+                },
+              },
+            },
+          })
+        }
+      }
       return {
-        childId: 'child-1',
+        childId,
         messageId: 'message-1',
         result: Promise.resolve({ stopReason: 'completed' }),
       }
@@ -31,8 +79,38 @@ function harness() {
       calls.push({ kind: 'drain', owner, childIds })
     },
   }
-  const api = createSideChatApi({ agents, subagents })
-  return { api, calls, parent }
+  const llm = {
+    listProviders: () => [{ id: 'provider-1', name: 'Provider One' }],
+    async listModels() {
+      return [{ id: 'model-1', name: 'Model One' }]
+    },
+    async resolveModelInfo() {
+      return {
+        reasoning: {
+          efforts: [
+            { id: 'low', name: 'Low' },
+            { id: 'high', name: 'High' },
+          ],
+          defaultEffort: 'low',
+        },
+      }
+    },
+    async resolveCallConfig(selection) {
+      if (selection.provider === 'bad') throw new Error('bad route')
+      calls.push({ kind: 'validate', selection })
+      return selection
+    },
+  }
+  const on = (event, listener) => {
+    if (event === 'agent/created') created.push(listener)
+    return () => {
+      const index = created.indexOf(listener)
+      if (index >= 0) created.splice(index, 1)
+    }
+  }
+  const ctx = { agents, subagents, llm, on }
+  const api = createSideChatApi(ctx)
+  return { api, calls, parent, child, created }
 }
 
 test('start validates input and parent liveness', async () => {
@@ -99,7 +177,109 @@ test('prompt builder keeps the policy out of the user text shape', () => {
 test('info reads the package version and tolerates a missing git tag', async () => {
   const { api } = harness()
   const info = await api('/info')
-  assert.equal(info.version, '0.1.0')
+  const manifest = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
+  assert.equal(info.version, manifest.version)
   assert.ok(info.commit === null || typeof info.commit === 'string')
   assert.equal(typeof info.dirty, 'boolean')
+})
+
+test('start passes an explicit model selection as agentOptions', async () => {
+  const { api, calls } = harness()
+  const selection = { provider: 'provider-1', model: 'model-1', reasoningEffort: 'high' }
+  const result = await api('/start', {
+    parentSessionId: 'parent-1',
+    prompt: 'hello',
+    selection,
+  })
+  assert.deepEqual(result.selection, selection)
+  const start = calls.find((call) => call.kind === 'start')
+  assert.deepEqual(start.spec.request.agentOptions, selection)
+  assert.deepEqual(calls.find((call) => call.kind === 'early-select'), {
+    kind: 'early-select',
+    selection,
+  })
+})
+
+test('start rejects an invalid model selection before creating a child', async () => {
+  const { api, calls } = harness()
+  await assert.rejects(
+    () =>
+      api('/start', {
+        parentSessionId: 'parent-1',
+        prompt: 'hello',
+        selection: { provider: 'bad', model: 'model-1' },
+      }),
+    (error) => error.status === 400 && /bad route/.test(error.message),
+  )
+  assert.equal(calls.some((call) => call.kind === 'start'), false)
+})
+
+test('models route returns provider groups and reasoning efforts', async () => {
+  const { api } = harness()
+  const value = await api('/models')
+  assert.deepEqual(value, {
+    providers: [
+      {
+        id: 'provider-1',
+        name: 'Provider One',
+        models: [
+          {
+            id: 'model-1',
+            name: 'Model One',
+            efforts: [
+              { id: 'low', name: 'Low' },
+              { id: 'high', name: 'High' },
+            ],
+            defaultEffort: 'low',
+          },
+        ],
+      },
+    ],
+    failures: [],
+  })
+})
+
+test('select-model validates the child and records the selection', async () => {
+  const { api, calls } = harness()
+  const selection = { provider: 'provider-1', model: 'model-1', reasoningEffort: 'low' }
+  const result = await api('/select-model', {
+    parentSessionId: 'parent-1',
+    childSessionId: 'child-1',
+    selection,
+  })
+  assert.deepEqual(result, { ok: true, selection, resumed: false })
+  assert.deepEqual(calls.find((call) => call.kind === 'select'), { kind: 'select', selection })
+})
+
+test('select-model rejects a non-child target', async () => {
+  const { api, calls } = harness()
+  await assert.rejects(
+    () =>
+      api('/select-model', {
+        parentSessionId: 'parent-1',
+        childSessionId: 'other-child',
+        selection: { provider: 'provider-1', model: 'model-1' },
+      }),
+    (error) => error.status === 409,
+  )
+  assert.equal(calls.some((call) => call.kind === 'select'), false)
+})
+
+test('select-model resumes a cold child, records the choice, and disposes it', async () => {
+  const { api, calls } = harness()
+  const selection = { provider: 'provider-1', model: 'model-1', reasoningEffort: 'low' }
+  const result = await api('/select-model', {
+    parentSessionId: 'parent-1',
+    childSessionId: 'cold-child',
+    selection,
+  })
+  assert.deepEqual(result, { ok: true, selection, resumed: true })
+  assert.deepEqual(calls.find((call) => call.kind === 'resume'), {
+    kind: 'resume',
+    resumeSessionId: 'cold-child',
+    parentAgent: calls.find((call) => call.kind === 'resume').parentAgent,
+    agentOptions: selection,
+  })
+  assert.deepEqual(calls.find((call) => call.kind === 'select'), { kind: 'select', selection })
+  assert.deepEqual(calls.at(-1), { kind: 'dispose' })
 })

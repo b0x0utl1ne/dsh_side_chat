@@ -207,6 +207,32 @@ async function main() {
   }
 
   try {
+    const response = await http('/side-chat/models')
+    const providers = response.json?.providers
+    const modelCount = Array.isArray(providers)
+      ? providers.reduce((count, provider) => count + (provider.models?.length ?? 0), 0)
+      : 0
+    const effortCount = Array.isArray(providers)
+      ? providers.reduce(
+          (count, provider) =>
+            count +
+            (provider.models ?? []).reduce(
+              (inner, model) => inner + (model.efforts?.length ?? 0),
+              0,
+            ),
+          0,
+        )
+      : 0
+    record(
+      '/side-chat/models',
+      response.status === 200 && modelCount > 0 ? 'pass' : 'fail',
+      `HTTP ${response.status}, providers=${providers?.length ?? '?'}, models=${modelCount}, efforts=${effortCount}`,
+    )
+  } catch (error) {
+    record('/side-chat/models', 'fail', String(error?.message ?? error))
+  }
+
+  try {
     const response = await http('/side-chat/start', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },

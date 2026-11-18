@@ -82,6 +82,7 @@ test('apply registers the launcher type, body, title, guide, header action and c
   assert.equal(typeof registered.get('sidebar.right.pane.tab:dsh-side-chat'), 'function')
   assert.equal(typeof registered.get('sidebar.right.pane.tab.title:dsh-side-chat'), 'function')
   assert.equal(typeof registered.get('conversation.session.header.actions:side-chat'), 'function')
+  assert.equal(typeof registered.get('conversation.input.left:side-chat-model'), 'function')
   assert.equal(typeof registered.get('close:subagentchat'), 'function')
 })
 
@@ -291,4 +292,80 @@ test('Launcher renders its editor without touching a browser DOM', () => {
   assert.ok(flat.includes('textarea'))
   assert.ok(flat.includes('button'))
   assert.ok(flat.includes('heading'))
+})
+
+test('beginSideChat sends an explicit model selection', async () => {
+  const { loaded } = mount()
+  const calls = []
+  const originalFetch = globalThis.fetch
+  globalThis.fetch = async (url, init) => {
+    calls.push({ url, body: JSON.parse(init.body) })
+    return { ok: true, text: async () => JSON.stringify({ ok: true, childId: 'child-12' }) }
+  }
+  try {
+    await loaded.__test.beginSideChat({
+      parentSessionId: 'parent-12',
+      prompt: 'hello',
+      selection: { provider: 'provider-1', model: 'model-1', reasoningEffort: 'high' },
+      tab: {
+        actions: { openResource: () => {}, close: () => {} },
+      },
+    })
+    assert.deepEqual(calls[0].body, {
+      parentSessionId: 'parent-12',
+      prompt: 'hello',
+      selection: { provider: 'provider-1', model: 'model-1', reasoningEffort: 'high' },
+    })
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})
+
+test('ModelPicker renders model groups and reasoning efforts', () => {
+  const { loaded } = mount()
+  const tree = loaded.__test.ModelPicker({
+    catalog: {
+      providers: [
+        {
+          id: 'provider-1',
+          name: 'Provider One',
+          models: [
+            {
+              id: 'model-1',
+              name: 'Model One',
+              efforts: [
+                { id: 'low', name: 'Low' },
+                { id: 'high', name: 'High' },
+              ],
+              defaultEffort: 'low',
+            },
+          ],
+        },
+      ],
+    },
+    selection: { provider: 'provider-1', model: 'model-1', reasoningEffort: 'high' },
+    allowInherit: true,
+    compact: false,
+    disabled: false,
+    onSelect: () => {},
+  })
+  const nodesOf = (node, type, out = []) => {
+    if (node === null || node === undefined) return out
+    if (Array.isArray(node)) {
+      for (const child of node) nodesOf(child, type, out)
+      return out
+    }
+    if (node.type === type) out.push(node)
+    for (const child of node.children ?? []) nodesOf(child, type, out)
+    return out
+  }
+  const selects = nodesOf(tree, 'select')
+  assert.equal(selects.length, 2)
+  assert.equal(selects[0].props.value, JSON.stringify(['provider-1', 'model-1']))
+  const groups = nodesOf(selects[0], 'optgroup')
+  assert.equal(groups.length, 1)
+  assert.equal(groups[0].props.label, 'Provider One')
+  assert.equal(nodesOf(groups[0], 'option')[0].children[0], 'Model One')
+  assert.equal(selects[1].props.value, 'high')
+  assert.equal(nodesOf(selects[1], 'option').length, 3)
 })

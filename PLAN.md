@@ -1,8 +1,8 @@
 # DSH 侧边对话插件计划
 
-状态：M3 完成，UI 人工验收待执行
+状态：M4 完成，UI 人工验收待执行
 
-项目版本：0.1.0
+项目版本：0.2.0
 
 最后更新：2026-11-18
 
@@ -14,6 +14,7 @@
 - 侧边对话继承打开时主会话最近一次完成轮次之前的上下文。
 - 主任务运行中也能打开。
 - 首条消息发出后进入原生会话界面，后续发送、停止、工具视图和图片查看继续复用 DSH 原生能力。
+- 启动器可选 provider/model/推理等级；进入侧边会话后可在输入框工具行切换模型和推理等级。
 - 提供可检查的计划、版本、测试和回退路径。
 
 本轮验收的最小用户路径：
@@ -59,7 +60,7 @@
 - 本轮允许同时开多个侧边对话；Codex 只允许一个。
 - 侧边子会话仍有正常工具权限，提示级约束不能替代沙箱强制。
 - 关闭标签只停止当前活动并释放常驻 Activation，不删除持久会话记录。
-- 不支持图片、文件上传、独立模型选择。它们仍可由原生输入框提供，但本插件不做专门入口。
+- 不支持图片与文件上传专门入口、独立 preset、任意 effort 输入。
 
 ## 3. 用户界面
 
@@ -79,6 +80,16 @@
 - 主按钮“开始对话”；空输入、启动中禁用。
 - 错误条：父会话不活跃、子代理启动失败、原生聊天页不可用。
 - 页脚：关闭即停止；历史留在子代理目录；插件版本和 git 短哈希。
+
+### 模型与推理等级
+
+- 启动器增加模型选择与推理等级选择。默认“跟随主会话”；选中模型后，推理等级来自该模型的真实 catalog。
+- 进入侧边会话后，`conversation.input.left` 中出现仅对该侧边子会话可见的紧凑模型/推理控件。
+- 首条消息的模型选择通过 Host `/side-chat/start` 的 `selection` 传递，并在子 Agent 创建后、首条 prompt 落盘前用 `agent/created` 监听器写入 `model/selection`，避免 fork seed 中的父模型选择覆盖它。
+- 会话内切换通过 `/side-chat/select-model` 写入子会话的 durable `model/selection`；子会话已结束时，Host 短暂 resume 子会话写入选择后释放，下一次原生 follow-up 会 cold-resume 到新选择。
+- 模型切换作用于下一个模型 step；当前正在执行的 step 保持原选择。切换路由可能降低 prompt cache 命中。
+
+**限制**：不提供 arbitrary effort；只显示模型 catalog 的 efforts。模型选择仅对当前侧边子会话生效，不影响主会话。
 
 ### 启动后的标签
 
@@ -100,8 +111,8 @@ dsh-resource://subagentchat/session/<childId>?parent=<parentId>&mode=continuable
 
 - 注册 `/side-chat/*` 路由。
 - 校验请求来源并限制请求体大小。
-- 从当前父会话的 live Agent 启动 fork 子代理。
-- 关闭标签时中断子会话并释放常驻 Activation。
+- 从当前父会话的 live Agent 启动 fork 子代理，支持启动时模型/推理选择。
+- 提供模型 catalog、会话内模型切换；关闭标签时中断子会话并释放常驻 Activation。
 - 提供版本信息（package version + git 描述）。
 
 依赖服务：`webServer`、`agents`、`subagents`。
@@ -197,13 +208,31 @@ ctx.subagents.startActivation({
 
 结束是尽力而为：子会话已经结束时也返回成功。
 
+### `GET /side-chat/models`
+
+返回已注册 provider 的可用模型和每个模型的 reasoning efforts。模型列表缓存 10 秒；选择写入前仍由 `/select-model` 或 `/start` 用 `llm.resolveCallConfig` 二次校验。
+
+### `POST /side-chat/select-model`
+
+请求：
+
+```json
+{
+  "parentSessionId": "<session-id>",
+  "childSessionId": "<child-id>",
+  "selection": { "provider": "magpie", "model": "deepseek-codex/glm-5.3", "reasoningEffort": "high" }
+}
+```
+
+校验父/子关系与 LLM 路由后，向子会话写入 durable `model/selection`。子会话已经 cold 时，Host 短暂 `agents.resume`、写入、`dispose`，返回 `{ ok: true, selection, resumed: true }`。
+
 ### `GET /side-chat/info`
 
 返回：
 
 ```json
 {
-  "version": "0.1.0",
+  "version": "0.2.0",
   "commit": "abc1234",
   "dirty": false
 }
@@ -307,10 +336,11 @@ git 状态或配置，也不要请求扩大权限。可以做只读检查。
 | M2 | 安装验证、运行时检查、文档收尾 | `docs: 记录侧边对话验证结果` | 完成 |
 | M2.1 | 补启动流程的无浏览器测试 | `test: 覆盖侧边对话启动流程` | 完成 |
 | M3 | 可复现验收脚本与动态验收记录 | `test: 增加可复现验收脚本` | 完成 |
+| M4 | 模型与推理等级选择（启动与会话内） | `feat: 增加侧边对话模型选择` | 完成 |
 
 版本策略：
 
-- 采用语义化版本；当前 `0.1.0`。
+- 采用语义化版本；当前 `0.2.0`。
 - 只按里程碑手动提交，不自动 commit/tag/push。
 - 插件页脚动态显示 `git describe`，提交后哈希自动变化；版本号由人工决定何时递增。
 - 每次提交前展示 `git status` / `git diff --stat` 摘要。
@@ -321,21 +351,24 @@ git 状态或配置，也不要请求扩大权限。可以做只读检查。
 - 工具级只读沙箱或独立只读 preset。
 - 同时只允许一个侧边对话。
 - 多 pane 布局、侧边对话列表、命名、归档管理。
-- 独立模型/推理档选择。
+- 独立 preset、任意 effort 输入。
 - 图片与文件上传专门 UI。
 - 自动提交、自动打 tag、自动 push。
 
 ## 11. 验收记录（2026-11-18）
 
-可复现记录见 [ACCEPTANCE.md](ACCEPTANCE.md)，由 `npm run acceptance:live` 生成。关键证据：
+可复现记录见 [ACCEPTANCE.md](ACCEPTANCE.md)，由 `npm run acceptance` / `--live` 生成。关键证据：
 
 | 检查 | 方式 | 结果 |
 |---|---|---|
-| 无浏览器测试 | `npm run verify` | 15/15 通过，0 失败 |
+| 无浏览器测试 | `npm run verify` | 23/23 通过，0 失败 |
 | 安装 | `plugin_manager install_bundle` | `application: applied`，`warnings: []` |
-| Client 槽位 | `cordis_inspect_query` | 标签正文、标签标题、标题栏 `side-chat` 均 active |
+| Client 槽位 | `cordis_inspect_query` | 标签正文、标签标题、标题栏 `side-chat`、输入框 `side-chat-model` 均 active |
 | 版本/鉴权 | `/side-chat/info` | 带请求头 `200`；无请求头 `403` |
 | 输入/方法校验 | `/side-chat/start` | 空输入 `400`；缺失父会话 `404`；PUT `405` |
+| 模型 catalog | `GET /side-chat/models` | 4 个 provider、19 个模型、78 个 efforts |
+| 启动时模型/推理 | `/start` 带 selection，child `765a0c3e-...` | 首条 request header `reasoningEffort=low`；子会话回复 `OK` |
+| 会话内切换 | `/select-model` 到 glm-5.3/high | `200`，`resumed=true`，子会话日志写入 `model/selection` |
 | 真实侧聊启动 | 父会话为当前 live Session | child `186c9ff7-e321-4bc2-afcb-59821a88f897` |
 | 上下文继承 | 读 child projection | `seeded=true`，`inheritedEventCount=940`，共 3 个 turn |
 | 侧聊实际运行 | 同一个 child | 侧聊轮次回复 `OK`，未调用工具 |

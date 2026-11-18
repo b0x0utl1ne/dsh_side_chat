@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.0 - 2026-11-18
+
+- 启动器增加 provider/model/推理等级选择；`GET /side-chat/models` 返回真实 catalog 与 efforts。
+- 侧边会话输入框左侧增加模型/推理控件；`POST /side-chat/select-model` 写入 durable `model/selection`。
+- 启动选择通过预留 childId + `agent/created` 在首条 prompt 前应用，避免 fork seed 的父模型选择覆盖。
+- 空闲子会话切换模型时短暂 resume 后释放，下一次 follow-up cold-resume 到新选择。
+- 单元检查增至 23 项；实测首条 request header 为 `reasoningEffort=low`，cold 会话切换到 `glm-5.3/high` 成功。
+
 ## 0.1.0 - 2026-11-18
 
 - 初始计划与版本基线。
