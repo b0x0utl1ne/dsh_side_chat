@@ -78,6 +78,10 @@ test('apply registers the launcher type, body, title, guide, header action and c
   assert.equal(type.priority, 'extension')
   assert.equal(type.guide.length, 1)
   assert.equal(type.guide[0].id, 'side-chat')
+  assert.equal(typeof type.guide[0].icon, 'function')
+  const guideIcon = type.guide[0].icon({ size: 16 })
+  assert.equal(guideIcon.type, 'svg')
+  assert.equal(guideIcon.props.width, 16)
 
   assert.equal(typeof registered.get('sidebar.right.pane.tab:dsh-side-chat'), 'function')
   assert.equal(typeof registered.get('sidebar.right.pane.tab.title:dsh-side-chat'), 'function')
