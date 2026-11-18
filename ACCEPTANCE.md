@@ -2,9 +2,9 @@
 
 > 本文件由 `node scripts/acceptance.mjs` 生成；`--live` 会额外创建并停止一个真实侧边子会话。
 
-- 生成时间：2026/11/18 15:33:32
-- 版本：0.2.0
-- Git HEAD：cf01088
+- 生成时间：2026/11/18 15:46:34
+- 版本：0.3.0
+- Git HEAD：4d8ecfc
 - Profile：web
 - Host：http://127.0.0.1:3080
 - 总体结果：**自动化通过，含 1 项未完成；UI 人工验收待执行**
@@ -13,9 +13,10 @@
 
 | 检查 | 结果 | 证据 |
 |---|---|---|
-| npm run verify | pass | exit=0, pass=23, fail=0 |
-| /side-chat/info | pass | HTTP 200, {"version":"0.2.0","commit":"cf01088","dirty":false} |
+| npm run verify | pass | exit=0, pass=27, fail=0 |
+| /side-chat/info | pass | HTTP 200, {"version":"0.3.0","commit":"4d8ecfc","dirty":false} |
 | info without header | pass | HTTP 403 |
+| /side-chat/active | pass | HTTP 200, child=set |
 | /side-chat/models | pass | HTTP 200, providers=4, models=19, efforts=78 |
 | start input validation | pass | HTTP 400 |
 | missing parent | pass | HTTP 404 |
@@ -31,6 +32,9 @@
 - [ ] 输入“只回复 OK”并发送，确认右侧栏切换为原生子会话聊天页。
 - [ ] 在启动器选择模型和推理等级后发送，确认子会话使用所选 route。
 - [ ] 在侧边会话输入框左侧切换模型和推理等级，确认控件立即显示新选择且下一轮使用它。
+- [ ] 已有活动侧聊时再次点入口，应回到原侧聊，不创建第二个。
+- [ ] 关闭侧聊标签后，旧侧聊应归档；再次点入口应能创建新的侧聊。
+- [ ] 首条用户消息不包含旧的可见 [侧边对话] 前缀。
 - [ ] 确认主会话没有出现子会话完成通知，左侧普通会话列表没有新增该子会话。
 - [ ] 关闭侧边标签，确认子会话停止当前活动。
 - [ ] 切换浅色/深色主题，并缩小窗口检查启动器布局。
