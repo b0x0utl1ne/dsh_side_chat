@@ -230,3 +230,65 @@ test('beginSideChat does not create a child without tab information', async () =
     globalThis.fetch = originalFetch
   }
 })
+
+test('Launcher renders its editor without touching a browser DOM', () => {
+  const fakeReact = {
+    createElement: (type, props, ...children) => ({ type, props, children }),
+    useState: (initial) => [typeof initial === 'function' ? initial() : initial, () => {}],
+    useEffect: () => {},
+    useRef: (initial) => ({ current: initial }),
+    Fragment: 'Fragment',
+  }
+  const registered = new Map()
+  const ctx = {
+    effect(fn) {
+      fn()
+    },
+    locale: {
+      register: () => () => {},
+      bind: () => (key) => key,
+    },
+    slots: {
+      inject(_name, fn) {
+        return fn()
+      },
+      register: (registration) => {
+        registered.set(registration.name, true)
+        return () => {}
+      },
+    },
+    sidebarRightTabs: { register: () => () => {} },
+    sidebarRight: { registerCloseHandler: () => () => {} },
+  }
+  const loaded = entry.factory((name) => {
+    if (name === 'react') return fakeReact
+    throw new Error(`unexpected require: ${name}`)
+  })
+  loaded.apply(ctx)
+  const tree = loaded.__test.Launcher({
+    sessionId: 'parent-render',
+    useTabInfo: () => ({
+      tab: { id: 'tab-1', actions: { openResource: () => {}, close: () => {} } },
+      panel: { id: 'pane-1' },
+    }),
+  })
+  assert.equal(tree.props.className, 'dsh-side-chat-launcher')
+  const flat = []
+  const visit = (node) => {
+    if (node === null || node === undefined) return
+    if (typeof node === 'string') {
+      flat.push(node)
+      return
+    }
+    if (Array.isArray(node)) {
+      for (const child of node) visit(child)
+      return
+    }
+    flat.push(node.type)
+    for (const child of node.children ?? []) visit(child)
+  }
+  visit(tree)
+  assert.ok(flat.includes('textarea'))
+  assert.ok(flat.includes('button'))
+  assert.ok(flat.includes('heading'))
+})

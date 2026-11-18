@@ -1,6 +1,6 @@
 # DSH 侧边对话插件计划
 
-状态：M2 完成（视觉未验证）
+状态：M3 完成，UI 人工验收待执行
 
 项目版本：0.1.0
 
@@ -246,6 +246,8 @@ git 状态或配置，也不要请求扩大权限。可以做只读检查。
 
 - `node --check lib/index.js lib/client.js`
 - `node --test test/*.test.mjs`
+- `npm run acceptance`：Host 路由与鉴权的非破坏性验收，生成 [ACCEPTANCE.md](ACCEPTANCE.md)。
+- `npm run acceptance:live`：额外创建并停止一个真实侧边子会话，写入同一份验收记录。
 - Host 测试覆盖：空输入、父会话缺失、启动参数、关闭调用、版本回退。
 - Client 测试覆盖：注入项、标签类型、引导卡片、标签正文/标题、标题栏按钮、地址构造与解析、关闭处理注册、启动器打开原生标签的 `replaceTab` 参数、打开失败时回收子会话。
 
@@ -304,6 +306,7 @@ git 状态或配置，也不要请求扩大权限。可以做只读检查。
 | M1 | Host 路由 + Client 启动器 + 原生子会话跳转 | `feat: 实现侧边对话 MVP` | 完成 |
 | M2 | 安装验证、运行时检查、文档收尾 | `docs: 记录侧边对话验证结果` | 完成 |
 | M2.1 | 补启动流程的无浏览器测试 | `test: 覆盖侧边对话启动流程` | 完成 |
+| M3 | 可复现验收脚本与动态验收记录 | `test: 增加可复现验收脚本` | 完成 |
 
 版本策略：
 
@@ -324,31 +327,45 @@ git 状态或配置，也不要请求扩大权限。可以做只读检查。
 
 ## 11. 验收记录（2026-11-18）
 
-### 已执行
+可复现记录见 [ACCEPTANCE.md](ACCEPTANCE.md)，由 `npm run acceptance:live` 生成。关键证据：
 
-| 检查 | 命令/方式 | 结果 |
+| 检查 | 方式 | 结果 |
 |---|---|---|
-| 语法与单测 | `npm run verify` | 14/14 通过，0 失败 |
+| 无浏览器测试 | `npm run verify` | 15/15 通过，0 失败 |
 | 安装 | `plugin_manager install_bundle` | `application: applied`，`warnings: []` |
-| 右侧标签正文 | `cordis_inspect_query` → `sidebar.right.pane.tab` | 出现 `dsh-side-chat`，`active: true` |
-| 右侧标签标题 | `sidebar.right.pane.tab.title` | 出现 `dsh-side-chat`，`active: true` |
-| 会话标题栏按钮 | `conversation.session.header.actions` | 出现 `side-chat`，`order: 5`，`active: true` |
-| 版本路由 | `GET /side-chat/info` + 请求头 | `200`，`{"version":"0.1.0","commit":"81999a3","dirty":false}` |
-| 拒绝无请求头 | `GET /side-chat/info` 无请求头 | `403` |
-| 启动输入校验 | `POST /side-chat/start` 空输入/缺失父会话 | `400` / `404` |
-| 方法限制 | `PUT /side-chat/start` | `405` |
-| 创建真实子会话 | `POST /side-chat/start`，父会话为当前 live Session | 返回 child `f524dcdd-3818-4fe0-a1f9-b8e212232484` |
-| 子会话实际运行 | 读 `session_projcache` | 1 turn / 1 step，模型输出 `OK`，未调用工具 |
-| 停止并释放 | `POST /side-chat/end` | `{"ok":true,"drained":true}` |
+| Client 槽位 | `cordis_inspect_query` | 标签正文、标签标题、标题栏 `side-chat` 均 active |
+| 版本/鉴权 | `/side-chat/info` | 带请求头 `200`；无请求头 `403` |
+| 输入/方法校验 | `/side-chat/start` | 空输入 `400`；缺失父会话 `404`；PUT `405` |
+| 真实侧聊启动 | 父会话为当前 live Session | child `572198b9-1570-4ae1-a235-ecc2c7f917c0` |
+| 上下文继承 | 读 child projection | `seeded=true`，`inheritedEventCount=940`，共 3 个 turn |
+| 侧聊实际运行 | 同一个 child | 侧聊轮次回复 `OK`，未调用工具 |
+| 停止与释放 | `POST /side-chat/end` | `{"ok":true,"drained":true}` |
 
-该次真实子会话创建发生在主会话当前轮次进行中，说明 fork 子代理可在主任务运行时启动。该会话此前没有完成轮次，因此 `inheritedEventCount: 0`；这次测试只证明创建、运行、停止链路，不证明“非空父历史继承”。
+这次真实子会话创建发生在主会话当前轮次进行中，且继承了非空父历史。它证明了：
+
+- fork 子代理可在主任务运行时启动；
+- 父会话的已完成轮次进入子会话；
+- 侧聊轮次可实际调用模型并完成；
+- `/end` 能中断并释放常驻 Activation。
 
 ### 未验证
 
-- 浏览器中的实际视觉：无法控制当前页面，未截图、未点击真实按钮。
-- 启动器替换标签后的原生 `subagentchat` 页面显示：未在页面上点击验证。
-- 关闭标签触发 `/end`：只有单元测试覆盖，未在浏览器中真实关闭。
-- 深色/浅色主题、窄宽度下的布局。
-- 父会话存在多个已完成轮次时的 seed 内容正确性。
+- 浏览器中的实际视觉与点击：无法控制当前页面，没有截图或真实点击。
+- 启动器替换标签后的原生 `subagentchat` 页面显示。
+- 浏览器关闭标签时触发 `/end` 的真实路径；只有 Client 单测覆盖。
+- 深色/浅色主题、窄宽度布局。
+- 主会话是否出现完成通知：设计上使用 caller delivery，但未在浏览器 UI 中观察确认。
 
-安装后又修正了 `tab.actions.openResource` 的 `replaceTab: true` 参数；本地 bundle 是链接安装，刷新页面后才会加载修正后的 Client 文件。上面的 Client 槽位注册检查来自修正前的已加载 bundle，注册结构本身未变。
+### 测试隔离
+
+不需要关闭当前页面做测试：
+
+1. 自动化测试（`npm run verify`）不经过浏览器。
+2. Host 路由冒烟测试从 shell 请求当前 Host，不关闭页面。
+3. UI 验收在第二个浏览器标签页执行；当前页保持打开。
+4. 需要完全隔离时另起测试 profile/Host 和端口；本轮没有启动第二个 Host。
+5. 没有浏览器控制时，真实点击和主题检查只能人工执行或标为未验证。
+
+### 已知安装状态
+
+本地 bundle 是链接安装。安装后修正过 Client 代码，刷新页面后加载最新 Client 文件；槽位注册结构未变。

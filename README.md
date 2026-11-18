@@ -2,7 +2,7 @@
 
 DSH Web GUI 的右侧栏临时侧边对话插件，目标行为对齐 Codex `/side`。
 
-当前状态：M2 完成，视觉未验证。完整设计、验收口径和里程碑见 [PLAN.md](PLAN.md)。
+当前状态：M3 完成，自动化与真实侧聊验收通过，浏览器 UI 人工验收待执行。完整设计见 [PLAN.md](PLAN.md)，当前证据见 [ACCEPTANCE.md](ACCEPTANCE.md)。
 
 ## 行为
 
@@ -31,13 +31,20 @@ npm run verify  # 以上两项
 
 2026-11-18 在 web profile 实测：
 
-- `npm run verify`：14/14 通过。
+- `npm run verify`：15/15 通过。
 - `plugin_manager install_bundle`：`application: applied`，无 warning。
 - 活跃 Client 槽位能看到 `dsh-side-chat` 标签正文、标签标题和标题栏 `side-chat` 按钮。
-- `GET /side-chat/info` 返回 `{"version":"0.1.0","commit":"81999a3","dirty":false}`；无请求头返回 403。
-- 以当前会话为父会话真实创建了子会话 `f524dcdd-3818-4fe0-a1f9-b8e212232484`；子会话完成 1 turn / 1 step，输出 `OK`；`/side-chat/end` 返回 `drained: true`。
+- `/side-chat/info` 带请求头返回 `200`，无请求头返回 `403`。
+- 以当前 live 会话为父会话真实创建了子会话 `572198b9-1570-4ae1-a235-ecc2c7f917c0`；该子会话 `seeded=true`，继承 940 个事件、共 3 个 turn，侧聊轮次回复 `OK`；`/side-chat/end` 返回 `drained: true`。
 
-未验证：浏览器内真实点击、标签替换后的原生聊天页、关闭标签的真实清理、深色/浅色主题。安装后修正了 `replaceTab` 参数；本地 bundle 为链接安装，刷新页面后加载新 Client 文件。
+完整自动验收可运行：
+
+```bash
+npm run acceptance       # 不创建新会话，生成 ACCEPTANCE.md
+npm run acceptance:live  # 额外创建并停止一个真实侧边子会话
+```
+
+未验证：浏览器内真实点击、标签替换后的原生聊天页、关闭标签的真实清理、深色/浅色主题。安装后修正过 Client 代码；本地 bundle 为链接安装，刷新页面后加载最新 Client 文件。
 
 ### 怎么测试而不关当前页面
 

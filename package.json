@@ -21,8 +21,10 @@
     "README.md",
     "PLAN.md",
     "CHANGELOG.md",
+    "ACCEPTANCE.md",
     "VERSION",
-    "LICENSE"
+    "LICENSE",
+    "scripts/acceptance.mjs"
   ],
   "dsh": {
     "bundle": {
@@ -35,7 +37,9 @@
   "scripts": {
     "test": "node --test test/*.test.mjs",
     "check": "node --check lib/index.js && node --check lib/client.js",
-    "verify": "npm run check && npm test"
+    "verify": "npm run check && npm test",
+    "acceptance": "node scripts/acceptance.mjs",
+    "acceptance:live": "node scripts/acceptance.mjs --live"
   },
   "engines": {
     "node": "^22.19.0 || >=24.0.0"
