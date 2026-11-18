@@ -2,7 +2,7 @@
 
 DSH Web GUI 的右侧栏临时侧边对话插件，目标行为对齐 Codex `/side`。
 
-当前状态：M6 代码完成（29/29 测试通过），运行中的 Host 需重启后才能加载 0.4.0；浏览器 UI 人工验收待执行。完整设计见 [PLAN.md](PLAN.md)，当前证据见 [ACCEPTANCE.md](ACCEPTANCE.md)。
+当前状态：M6 完成，29/29 测试和 live 空白侧聊验收通过；浏览器 UI 人工验收待执行。完整设计见 [PLAN.md](PLAN.md)，当前证据见 [ACCEPTANCE.md](ACCEPTANCE.md)。
 
 ## 行为
 
@@ -26,9 +26,8 @@ DSH Web GUI 的右侧栏临时侧边对话插件，目标行为对齐 Codex `/si
 
 ## 运行状态
 
-- 当前运行中的 Host 仍是 0.3.0 模块；重启 DSH 后才加载 0.4.0 的 blank 默认和上下文选择器。
-- 重启前 `/side-chat/info` 不含 `defaultContextMode`；重启后应出现 `"defaultContextMode":"blank"`。
-- 当前已有一个活动侧聊 `5e4201c2-…`，重启后仍会占用单活槽；要先关闭它才能创建新的空白侧聊。
+- Host 已加载 0.4.0；`/side-chat/info` 返回 `"defaultContextMode":"blank"`。
+- 旧活动侧聊 `5e4201c2-…` 已归档；当前 `/side-chat/active` 返回 `childId: null`，可以直接创建空白侧聊。
 
 ## 开发
 
@@ -43,7 +42,8 @@ npm run verify  # 以上两项
 2026-11-18 在 web profile 实测：
 
 - `npm run verify`：29/29 通过。
-- 0.4.0 的 live 验收需重启 Host 后重跑 `npm run acceptance`；当前 [ACCEPTANCE.md](ACCEPTANCE.md) 仍是 0.3.0 记录。
+- 0.4.0 的 live 验收已运行：空白 child `ac14e83f-...`，`turns=1`、`seeded=false`、`inheritedEvents=0`，回复 `OK` 后归档。
+- 手工空白对照 child `77acf679-...`：prompt 23,551 tokens、cost-meter ¥0.01536；同一主会话完整继承的旧侧聊 `5e4201c2-...`：prompt 505,790 tokens、¥1.0139。
 - `plugin_manager install_bundle`：`application: applied`，无 warning。
 - 活跃 Client 槽位能看到 `dsh-side-chat` 标签正文、标签标题、标题栏 `side-chat` 按钮和输入框 `side-chat-model`。
 - 旧测试子会话归档后 `/active` 返回下一个；活动侧聊存在时 `/start` 返回 409；`/end` 返回 `archived: true`。

@@ -95,15 +95,7 @@ function readChildTurn(childId) {
     const parsed = JSON.parse(readFileSync(path, 'utf8'))
     const record = parsed?.record
     const turns = record?.rows?.turnOutline?.val?.turns ?? []
-    let index = -1
-    for (let i = turns.length - 1; i >= 0; i -= 1) {
-      if (String(turns[i]?.prompt ?? '').startsWith('[侧边对话]')) {
-        index = i
-        break
-      }
-    }
-    if (index < 0) return null
-    const sideTurn = turns[index]
+    const sideTurn = turns.at(-1)
     if (typeof sideTurn?.response !== 'string' || sideTurn.response.trim() === '') return null
     return {
       reply: sideTurn.response,
@@ -146,7 +138,7 @@ async function runLive() {
     record(
       'live start',
       response.status === 200 && typeof response.json?.childId === 'string' ? 'pass' : 'fail',
-      `HTTP ${response.status}, child=${response.json?.childId ?? 'none'}`,
+      `HTTP ${response.status}, child=${response.json?.childId ?? 'none'}, mode=${response.json?.contextMode ?? '?'}`,
     )
   } catch (error) {
     record('live start', 'fail', String(error?.message ?? error))
@@ -155,6 +147,11 @@ async function runLive() {
 
   const childId = started.json?.childId
   if (typeof childId !== 'string' || childId === '') return
+  record(
+    'live default context',
+    started.json?.contextMode === 'blank' ? 'pass' : 'fail',
+    `contextMode=${started.json?.contextMode ?? 'missing'}`,
+  )
 
   const turn = await waitForChildTurn(childId)
   record(
@@ -163,6 +160,14 @@ async function runLive() {
     turn === null
       ? 'no side-chat turn response observed in 30s'
       : `reply=${turn.reply.slice(0, 120).replaceAll('\n', ' ')}, turns=${turn.turns}, seeded=${turn.isSeeded}, inheritedEvents=${turn.inheritedEventCount}`,
+  )
+
+  record(
+    'live blank seed',
+    turn !== null && turn.isSeeded === false && turn.inheritedEventCount === 0 ? 'pass' : 'fail',
+    turn === null
+      ? 'no child projection'
+      : `seeded=${turn.isSeeded}, inheritedEvents=${turn.inheritedEventCount}`,
   )
 
   try {
@@ -329,7 +334,7 @@ ${manualRows}
 
 - 未点击真实浏览器时，不能把槽位注册当成视觉验收。
 - 真实子会话测试产生的子会话保留在子代理目录；\`/side-chat/end\` 只停止活动，不删除持久记录。
-- 只读约束是首条消息中的提示级约束，不是工具级沙箱。
+- 只读约束在隐藏 system prompt 中，是提示级约束，不是工具级沙箱。
 - 生成时只忽略本文件自身的未提交状态；本文件提交后，HEAD 可能前移一个 docs 提交。
 `
   writeFileSync(REPORT_PATH, report)

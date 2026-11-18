@@ -1,6 +1,6 @@
 # DSH 侧边对话插件计划
 
-状态：M6 代码完成，Host 重启与 UI 人工验收待执行
+状态：M6 完成，UI 人工验收待执行
 
 项目版本：0.4.0
 
@@ -368,7 +368,7 @@ Do not modify files ... unless the user explicitly requests that mutation.
 
 ## 11. 验收记录（2026-11-18）
 
-可复现记录见 [ACCEPTANCE.md](ACCEPTANCE.md)，由 `npm run acceptance` / `--live` 生成。当前报告仍是 0.3.0；0.4.0 需 Host 重启后重新生成。关键历史证据：
+可复现记录见 [ACCEPTANCE.md](ACCEPTANCE.md)，由 `npm run acceptance` / `--live` 生成。当前报告为 0.4.0。关键证据：
 
 | 检查 | 方式 | 结果 |
 |---|---|---|
