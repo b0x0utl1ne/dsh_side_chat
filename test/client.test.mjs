@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { pathToFileURL } from 'node:url'
 
 let entry
 globalThis.window = {
@@ -11,7 +10,7 @@ globalThis.window = {
   },
 }
 
-await import(pathToFileURL(new URL('../lib/client.js', import.meta.url).pathname).href + '?check=1')
+await import(new URL('../lib/client.js', import.meta.url).href + '?check=1')
 
 test('bundle registers the expected factory id', () => {
   assert.equal(entry.id, 'dsh-side-chat')
