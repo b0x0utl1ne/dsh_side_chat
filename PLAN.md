@@ -20,7 +20,7 @@
 本轮验收的最小用户路径：
 
 1. 打开任一已有会话。
-2. 点会话标题栏的“侧边对话”按钮，或右侧栏引导页的“侧边对话”卡片。
+2. 点右侧栏引导页的“侧边对话”卡片。
 3. 在右侧栏输入问题并发送。
 4. 右侧栏切换成该子会话的原生聊天界面，主会话继续运行。
 5. 关闭该侧边对话标签后，子会话的当前活动被停止并归档；DSH 不删除持久记录。
@@ -66,9 +66,8 @@
 
 ### 入口
 
-1. `conversation.session.header.actions`：图标按钮，`aria-label=侧边对话`。
-2. `sidebar.right.tab.guide`：卡片“侧边对话”，说明“默认空白省 token，需要时完整继承”。
-3. 启动器标签标题固定为“侧边对话”。
+1. `sidebar.right.tab.guide`：卡片“侧边对话”，说明“默认空白省 token，需要时完整继承”；这是唯一入口，会话标题栏不放按钮。
+2. 启动器标签标题固定为“侧边对话”。
 
 ### 启动器
 
@@ -131,7 +130,6 @@ dsh-resource://subagentchat/session/<childId>?parent=<parentId>&mode=continuable
 职责：
 
 - 注册启动器标签类型、标签正文、标签标题。
-- 注册会话标题栏按钮。
 - 注册右侧栏引导卡片。
 - 启动成功后构造原生 subagentchat 地址，并替换当前启动器标签。
 - 监听 `subagentchat` 标签关闭；只处理带 `sidechat=1` 的地址。
@@ -286,7 +284,7 @@ Do not modify files ... unless the user explicitly requests that mutation.
 - `npm run acceptance`：Host 路由与鉴权的非破坏性验收，生成 [ACCEPTANCE.md](ACCEPTANCE.md)。
 - `npm run acceptance:live`：额外创建并停止一个真实侧边子会话，写入同一份验收记录。
 - Host 测试覆盖：空输入、父会话缺失、blank/full provider 选择、单活检查、归档、隐藏策略、模型选择、版本回退。
-- Client 测试覆盖：注入项、标签类型、引导卡片、标签正文/标题、标题栏按钮、地址构造与解析、关闭处理注册、活动侧聊查询、上下文模式 payload、启动器打开原生标签的 `replaceTab` 参数、打开失败时回收子会话。
+- Client 测试覆盖：注入项、标签类型、引导卡片、标签正文/标题、地址构造与解析、关闭处理注册、活动侧聊查询、上下文模式 payload、启动器打开原生标签的 `replaceTab` 参数、打开失败时回收子会话；断言标题栏槽位不再注册。
 
 ### 运行时
 
@@ -294,7 +292,6 @@ Do not modify files ... unless the user explicitly requests that mutation.
 - `cordis_inspect_query` 能看到：
   - `sidebar.right.pane.tab` 下 `dsh-side-chat` 的注册；
   - `sidebar.right.pane.tab.title` 下同名注册；
-  - `conversation.session.header.actions` 下的 `side-chat`；
   - `Config.listConfigs` 能查到 Host 行。
 - `GET /side-chat/info` 带正确请求头返回版本 JSON 和 `defaultContextMode: blank`；`GET /side-chat/active` 返回活动侧聊。
 - 不带请求头返回 403。
@@ -304,7 +301,7 @@ Do not modify files ... unless the user explicitly requests that mutation.
 - 实际发一条消息，观察原生侧边聊天流式回复。
 - 主会话同时运行工具，确认侧边对话不阻塞它。
 - 关闭标签后，子会话停止产生新输出并归档。
-- 深色/浅色主题下检查标题栏按钮和启动器。
+- 深色/浅色主题下检查启动器。
 
 不能执行时必须在交付中写“未验证”，不能用安装成功代替视觉和对话验证。
 
@@ -374,7 +371,7 @@ Do not modify files ... unless the user explicitly requests that mutation.
 |---|---|---|
 | 无浏览器测试 | `npm run verify` | 29/29 通过，0 失败 |
 | 安装 | `plugin_manager install_bundle` | `application: applied`，`warnings: []` |
-| Client 槽位 | `cordis_inspect_query` | 标签正文、标签标题、标题栏 `side-chat`、输入框 `side-chat-model` 均 active |
+| Client 槽位 | `cordis_inspect_query` | 标签正文、标签标题、输入框 `side-chat-model` 均 active；标题栏槽位无注册 |
 | 单活/归档 | `/active`、`/start`、`/end` | 旧测试子会话归档后 `/active` 切换到下一个；`/start` 对活动侧聊返回 409；`/end` 返回 `archived: true` |
 | 隐藏策略接线 | `apply` + `agent/created` 单测 | 注册 `side-chat:policy`，覆盖 descriptor 识别与冷恢复路径 |
 | 隐藏策略 | `installSideChatPolicy` 单测 | 注册 `side-chat:policy`，不写入用户消息 |

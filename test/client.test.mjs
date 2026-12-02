@@ -68,7 +68,7 @@ function mount() {
   return { loaded, registered }
 }
 
-test('apply registers the launcher type, body, title, guide, header action and close handler', () => {
+test('apply registers the launcher type, body, title, guide and close handler', () => {
   const { loaded, registered } = mount()
   assert.deepEqual(loaded.inject, ['slots', 'sidebarRightTabs', 'sidebarRight', 'locale'])
 
@@ -84,8 +84,9 @@ test('apply registers the launcher type, body, title, guide, header action and c
 
   assert.equal(typeof registered.get('sidebar.right.pane.tab:dsh-side-chat'), 'function')
   assert.equal(typeof registered.get('sidebar.right.pane.tab.title:dsh-side-chat'), 'function')
-  assert.equal(typeof registered.get('conversation.session.header.actions:side-chat'), 'function')
   assert.equal(typeof registered.get('conversation.input.left:side-chat-model'), 'function')
+  // The title-bar entry was removed on purpose: the right sidebar guide card is the only entry.
+  assert.equal(registered.has('conversation.session.header.actions:side-chat'), false)
   assert.equal(typeof registered.get('close:subagentchat'), 'function')
 })
 
